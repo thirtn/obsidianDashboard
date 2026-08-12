@@ -90,18 +90,18 @@ export class DashboardView extends ItemView {
     // Initialize components
     this.headerComponent = new HeaderComponent(
       this.app, settings, this.llmService,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); },
+      async (s) => { await this.onSettingsChange(s); },
       () => this.render()
     );
     this.searchComponent = new SearchComponent(this.app, settings);
     this.workspaceBarComponent = new WorkspaceBarComponent(this.app, settings, this.fileService, this.reportService);
     this.fileStatsComponent = new FileStatsComponent(
       this.app, settings,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); }
+      async (s) => { await this.onSettingsChange(s); }
     );
     this.heatmapComponent = new HeatmapComponent(
       this.app, settings, this.heatmapService,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); }
+      async (s) => { await this.onSettingsChange(s); }
     );
     this.llmCommandComponent = new LLMCommandComponent(
       this.app, settings, this.llmService,
@@ -110,22 +110,22 @@ export class DashboardView extends ItemView {
     this.operationLogComponent = new OperationLogComponent(this.app, settings, this.logService);
     this.gitSyncComponent = new GitSyncComponent(
       this.app, settings, this.gitService,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); },
+      async (s) => { await this.onSettingsChange(s); },
       () => this.gitSyncComponent.setupAutoPush()
     );
     this.remotelySaveComponent = new RemotelySaveComponent(this.app, settings);
     this.taskQuickAddComponent = new TaskQuickAddComponent(
       this.app, settings,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); }
+      async (s) => { await this.onSettingsChange(s); }
     );
     this.pluginManageComponent = new PluginManageComponent(this.app, settings);
     this.voiceTranscriptionComponent = new VoiceTranscriptionComponent(
       this.app, settings,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); }
+      async (s) => { await this.onSettingsChange(s); }
     );
     this.largeFilesComponent = new LargeFilesComponent(
       this.app, settings,
-      async (s) => { await this.onSettingsChange(s); this.updateSettings(s); }
+      async (s) => { await this.onSettingsChange(s); }
     );
 
     // Build component map
@@ -302,19 +302,13 @@ export class DashboardView extends ItemView {
       const offscreen = document.createElement("div");
       offscreen.addClass("dashboard-root");
 
-      // Header + Search + WorkspaceBar (always first, outside scroll)
-      await this.headerComponent.render(offscreen);
-      await this.searchComponent.render(offscreen);
-      await this.workspaceBarComponent.render(offscreen);
-
-      const scroll = offscreen.createDiv("dashboard-scroll");
-
       // Render modules in configured order (skip hidden or wrong-device ones)
       const order = this.settings.moduleOrder || [];
       const visibility = this.settings.moduleVisibility || {};
       const deviceVisibility = this.settings.moduleDeviceVisibility || {};
       const isPhone = Platform.isPhone;
       const visibleOrder: string[] = [];
+      const moduleWraps: { id: string; wrap: HTMLElement; comp: BaseComponent }[] = [];
       for (const moduleId of order) {
         if (visibility[moduleId] === false) continue;
         // Device filter: "desktop" hides on phone, "mobile" hides on desktop
@@ -324,8 +318,31 @@ export class DashboardView extends ItemView {
         const comp = this.components[moduleId];
         if (!comp) continue;
         visibleOrder.push(moduleId);
-        await comp.render(scroll);
+        moduleWraps.push({ id: moduleId, wrap: document.createElement("div"), comp });
       }
+
+      // Header + Search + WorkspaceBar (always first, outside scroll)
+      const headerWrap = document.createElement("div");
+      const searchWrap = document.createElement("div");
+      const workspaceWrap = document.createElement("div");
+
+      // Render all fixed and module components in parallel
+      await Promise.all([
+        this.headerComponent.render(headerWrap),
+        this.searchComponent.render(searchWrap),
+        this.workspaceBarComponent.render(workspaceWrap),
+        ...moduleWraps.map(({ wrap, comp }) => comp.render(wrap)),
+      ]);
+
+      offscreen.appendChild(headerWrap.firstElementChild!);
+      offscreen.appendChild(searchWrap.firstElementChild!);
+      offscreen.appendChild(workspaceWrap.firstElementChild!);
+
+      const scroll = offscreen.createDiv("dashboard-scroll");
+
+      moduleWraps.forEach(({ wrap }) => {
+        scroll.appendChild(wrap.firstElementChild!);
+      });
 
       // Drag-and-drop module reordering + collapse
       const moduleEls = scroll.querySelectorAll<HTMLElement>(".dashboard-module");
@@ -348,28 +365,8 @@ export class DashboardView extends ItemView {
         toggle.className = "dashboard-module-collapse-toggle";
         toggle.innerHTML = "▾";
         toggle.setAttribute("title", "折叠/展开");
-        toggle.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const collapsed = modEl.classList.toggle("dashboard-module-collapsed");
-          setModuleCollapsed(moduleId, collapsed);
-        });
 
         // Click header title area to toggle collapse
-        header.addEventListener("click", (e) => {
-          const target = e.target as HTMLElement;
-          if (
-            target.closest(".dashboard-module-collapse-toggle") ||
-            target.closest(".dashboard-module-drag-handle") ||
-            target.closest("button") ||
-            target.closest("a") ||
-            target.closest("input") ||
-            target.closest("select")
-          ) {
-            return;
-          }
-          const collapsed = modEl.classList.toggle("dashboard-module-collapsed");
-          setModuleCollapsed(moduleId, collapsed);
-        });
 
         const handle = document.createElement("span");
         handle.className = "dashboard-module-drag-handle";
@@ -377,50 +374,91 @@ export class DashboardView extends ItemView {
         handle.setAttribute("draggable", "true");
         handle.setAttribute("title", "拖拽排序");
 
-        handle.addEventListener("dragstart", (e) => {
-          e.dataTransfer!.effectAllowed = "move";
-          e.dataTransfer!.setData("text/plain", moduleId);
-          modEl.classList.add("dragging");
-        });
-
-        handle.addEventListener("dragend", () => {
-          modEl.classList.remove("dragging");
-          scroll.querySelectorAll(".dashboard-module").forEach(el => el.classList.remove("drag-over"));
-        });
 
         header.prepend(toggle);
         header.prepend(handle);
 
-        modEl.addEventListener("dragover", (e) => {
-          e.preventDefault();
-          e.dataTransfer!.dropEffect = "move";
-          const dragging = scroll.querySelector(".dashboard-module.dragging");
-          if (!dragging || dragging === modEl) return;
-          modEl.classList.add("drag-over");
-        });
+      });
 
-        modEl.addEventListener("dragleave", (e) => {
-          if (!modEl.contains(e.relatedTarget as Node)) {
-            modEl.classList.remove("drag-over");
-          }
-        });
+      // Delegated event listeners on the scroll container (one per event, not per module)
+      scroll.addEventListener("click", (e) => {
+        const toggle = (e.target as HTMLElement).closest(".dashboard-module-collapse-toggle");
+        const handle = (e.target as HTMLElement).closest(".dashboard-module-drag-handle");
+        const header = (e.target as HTMLElement).closest(".dashboard-module-header");
+        if (!header) return;
+        const modEl = header.closest(".dashboard-module") as HTMLElement | null;
+        const moduleId = modEl?.getAttribute("data-module-id");
+        if (!moduleId) return;
+        if (handle) return;
+        if (toggle) {
+          e.stopPropagation();
+          const collapsed = modEl!.classList.toggle("dashboard-module-collapsed");
+          setModuleCollapsed(moduleId, collapsed);
+          return;
+        }
+        const target = e.target as HTMLElement;
+        if (
+          target.closest("button") ||
+          target.closest("a") ||
+          target.closest("input") ||
+          target.closest("select")
+        ) {
+          return;
+        }
+        const collapsed = modEl!.classList.toggle("dashboard-module-collapsed");
+        setModuleCollapsed(moduleId, collapsed);
+      });
 
-        modEl.addEventListener("drop", async (e) => {
-          e.preventDefault();
+      scroll.addEventListener("dragstart", (e) => {
+        const handle = (e.target as HTMLElement).closest(".dashboard-module-drag-handle");
+        if (!handle) return;
+        const modEl = handle.closest(".dashboard-module") as HTMLElement | null;
+        const moduleId = modEl?.getAttribute("data-module-id");
+        if (!moduleId) return;
+        e.dataTransfer!.effectAllowed = "move";
+        e.dataTransfer!.setData("text/plain", moduleId);
+        modEl!.classList.add("dragging");
+      });
+
+      scroll.addEventListener("dragend", () => {
+        scroll.querySelectorAll(".dashboard-module.dragging").forEach((el) => el.classList.remove("dragging"));
+        scroll.querySelectorAll(".dashboard-module.drag-over").forEach((el) => el.classList.remove("drag-over"));
+      });
+
+      scroll.addEventListener("dragover", (e) => {
+        const modEl = (e.target as HTMLElement).closest(".dashboard-module") as HTMLElement | null;
+        if (!modEl) return;
+        const dragging = scroll.querySelector(".dashboard-module.dragging");
+        if (!dragging || dragging === modEl) return;
+        e.preventDefault();
+        e.dataTransfer!.dropEffect = "move";
+        modEl.classList.add("drag-over");
+      });
+
+      scroll.addEventListener("dragleave", (e) => {
+        const modEl = (e.target as HTMLElement).closest(".dashboard-module") as HTMLElement | null;
+        if (!modEl) return;
+        if (!modEl.contains(e.relatedTarget as Node)) {
           modEl.classList.remove("drag-over");
-          const fromId = e.dataTransfer!.getData("text/plain");
-          if (!fromId || fromId === moduleId) return;
+        }
+      });
 
-          const newOrder = [...this.settings.moduleOrder];
-          const fromIdx = newOrder.indexOf(fromId);
-          const toIdx = newOrder.indexOf(moduleId);
-          if (fromIdx === -1 || toIdx === -1) return;
-
-          newOrder.splice(fromIdx, 1);
-          newOrder.splice(toIdx, 0, fromId);
-          this.settings.moduleOrder = newOrder;
-          await this.onSettingsChange(this.settings);
-        });
+      scroll.addEventListener("drop", async (e) => {
+        const modEl = (e.target as HTMLElement).closest(".dashboard-module") as HTMLElement | null;
+        if (!modEl) return;
+        const moduleId = modEl.getAttribute("data-module-id");
+        const fromId = e.dataTransfer!.getData("text/plain");
+        if (!fromId || !moduleId || fromId === moduleId) return;
+        e.preventDefault();
+        modEl.classList.remove("drag-over");
+        const newOrder = [...this.settings.moduleOrder];
+        const fromIdx = newOrder.indexOf(fromId);
+        const toIdx = newOrder.indexOf(moduleId);
+        if (fromIdx === -1 || toIdx === -1) return;
+        newOrder.splice(fromIdx, 1);
+        newOrder.splice(toIdx, 0, fromId);
+        this.settings.moduleOrder = newOrder;
+        await this.onSettingsChange(this.settings);
       });
 
       // Atomic swap + restore scroll

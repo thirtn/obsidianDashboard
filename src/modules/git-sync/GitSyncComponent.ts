@@ -418,6 +418,7 @@ export class GitSyncComponent extends BaseComponent {
   private showPushConfirmModal(files: GitFileStatus[]) {
     const gitService = this.gitService;
     const settings = this.settings;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const view = this;
 
     const STATUS_LABELS: Record<string, string> = {
@@ -560,6 +561,7 @@ export class GitSyncComponent extends BaseComponent {
 
   private showRollbackConfirmModal(files: GitFileStatus[]) {
     const gitService = this.gitService;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const view = this;
 
     const STATUS_LABELS: Record<string, string> = {

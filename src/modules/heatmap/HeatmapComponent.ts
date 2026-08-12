@@ -142,29 +142,50 @@ export class HeatmapComponent extends BaseComponent {
             `level-${intensity}`,
             isToday ? "today" : "",
             isFuture ? "future" : "",
-          ].filter(Boolean).join(" "),
-        });
+         ].filter(Boolean).join(" "),
+       });
 
+        cell.setAttribute("data-date", dateStr);
+        cell.setAttribute("data-count", String(val));
         if (!isFuture) {
           cell.style.cursor = "pointer";
-          let tip: HTMLElement | null = null;
-          cell.addEventListener("mouseenter", () => {
-            const rect = cell.getBoundingClientRect();
-            tip = document.body.createDiv("dashboard-heatmap-tip");
-            tip.textContent = `${dateStr}: ${val} 次操作`;
-            tip.style.top = `${rect.top - 28}px`;
-            tip.style.left = `${Math.min(rect.left, window.innerWidth - 160)}px`;
-          });
-          cell.addEventListener("mouseleave", () => {
-            tip?.remove();
-            tip = null;
-          });
-          cell.addEventListener("click", () => this.openOrCreateReport("daily", cellDate));
         }
       }
     }
 
     // Legend + stats
+    let tooltip: HTMLElement | null = null;
+    const removeTooltip = () => {
+      tooltip?.remove();
+      tooltip = null;
+    };
+    body.addEventListener("mouseover", (e) => {
+      const cell = (e.target as HTMLElement).closest(".dashboard-heatmap-cell") as HTMLElement | null;
+      if (!cell || cell.classList.contains("future")) return;
+      const date = cell.getAttribute("data-date");
+      const count = cell.getAttribute("data-count");
+      if (!date) return;
+      removeTooltip();
+      const rect = cell.getBoundingClientRect();
+      tooltip = document.body.createDiv("dashboard-heatmap-tip");
+      tooltip.textContent = `${date}: ${count ?? "0"} 次操作`;
+      tooltip.style.top = `${rect.top - 28}px`;
+      tooltip.style.left = `${Math.min(rect.left, window.innerWidth - 160)}px`;
+    });
+    body.addEventListener("mouseout", (e) => {
+      const cell = (e.target as HTMLElement).closest(".dashboard-heatmap-cell") as HTMLElement | null;
+      if (!cell) return;
+      const related = e.relatedTarget as Node | null;
+      if (related && cell.contains(related)) return;
+      removeTooltip();
+    });
+    body.addEventListener("click", (e) => {
+      const cell = (e.target as HTMLElement).closest(".dashboard-heatmap-cell") as HTMLElement | null;
+      if (!cell || cell.classList.contains("future")) return;
+      const date = cell.getAttribute("data-date");
+      if (!date) return;
+      this.openOrCreateReport("daily", new Date(date));
+    });
     const legendRow = body.createDiv("dashboard-heatmap-legend-row");
     const legend = legendRow.createDiv("dashboard-heatmap-legend");
     legend.createEl("span", { text: "少", cls: "dashboard-heatmap-legend-label" });

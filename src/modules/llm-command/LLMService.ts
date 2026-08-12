@@ -129,7 +129,7 @@ export class LLMService {
     let full = "";
     let totalTokens = 0;
 
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
 
@@ -204,7 +204,9 @@ export class LLMService {
     const vaultData = await this.persistence.readJSON<LocalTokenStore>(this.vaultPath);
     const localData = this.loadLocalStoreSync();
 
-    let store = vaultData ?? localData;
+    const store = vaultData ?? localData;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    let _unusedStore;
 
     // Migrate: merge localStorage into vault data, then persist
     if (!vaultData && Object.keys(localData).length > 0) {

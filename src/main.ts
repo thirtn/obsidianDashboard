@@ -57,10 +57,11 @@ export default class LLMWikiDashboardPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     // Deep-merge reportConfigs so new fields get defaults
     if (saved?.reportConfigs) {
-      this.settings.reportConfigs = Object.assign({}, DEFAULT_SETTINGS.reportConfigs);
+      this.settings.reportConfigs = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.reportConfigs));
       for (const key of Object.keys(this.settings.reportConfigs)) {
-        if ((saved.reportConfigs as any)[key]) {
-          Object.assign((this.settings.reportConfigs as any)[key], (saved.reportConfigs as any)[key]);
+        const savedConfig = (saved.reportConfigs as any)[key];
+        if (savedConfig != null) {
+          Object.assign((this.settings.reportConfigs as any)[key], savedConfig);
         }
       }
     }

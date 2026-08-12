@@ -78,26 +78,29 @@ export class FileService {
     };
   }
 
-  private countFilesInFolder(folderPath: string, allFiles: TFile[]): number {
+  private countFilesInFolder(folderPath: string, _allFiles?: TFile[]): number {
     const folder = this.findFolder(folderPath);
-    if (folder) {
-      const prefix = folder.path + "/";
-      return allFiles.filter((f) => f.path.startsWith(prefix)).length;
+    if (!folder) return 0;
+    return this.countFilesRecursive(folder);
+  }
+
+  private countFilesRecursive(folder: TFolder): number {
+    let count = 0;
+    for (const child of folder.children) {
+      if (child instanceof TFile) count++;
+      else if (child instanceof TFolder) count += this.countFilesRecursive(child);
     }
-    // Fallback: direct prefix match (works even before folder is loaded)
-    return allFiles.filter((f) => f.path.startsWith(folderPath + "/")).length;
+    return count;
   }
 
   private findFolder(path: string): TFolder | null {
-    // getAbstractFileByPath doesn't work for folders, so iterate
     const pathLower = path.toLowerCase();
-    let found: TFolder | null = null;
-    this.app.vault.getAllLoadedFiles().forEach((f) => {
+    for (const f of this.app.vault.getAllLoadedFiles()) {
       if (f instanceof TFolder && f.path.toLowerCase() === pathLower) {
-        found = f;
+        return f;
       }
-    });
-    return found;
+    }
+    return null;
   }
 
   private calcHealthScore(total: number, orphan: number, nosource: number, empty: number): number {

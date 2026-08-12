@@ -1,4 +1,5 @@
 import { App, Platform } from "obsidian";
+import { execFile } from "child_process";
 import type { GitStatus, GitFileStatus, GitCommit } from "./types";
 
 export type { GitStatus, GitFileStatus, GitCommit };
@@ -6,6 +7,18 @@ export type { GitStatus, GitFileStatus, GitCommit };
 export class GitService {
   private app: App;
   private vaultPath: string;
+
+  private statusCache: {
+    remoteName?: string;
+    branchName?: string;
+    status: GitStatus;
+    time: number;
+  } | null = null;
+  private readonly STATUS_CACHE_TTL = 2000;
+
+  private clearStatusCache(): void {
+    this.statusCache = null;
+  }
 
   constructor(app: App) {
     this.app = app;
@@ -24,43 +37,15 @@ export class GitService {
     return Platform.isMobile;
   }
 
-  private execArgs(
-    args: string[],
-    opts: { encoding?: "utf-8" | "buffer"; timeout?: number } = {}
-  ): string | Buffer {
-    if (this.isMobile) {
-      throw new Error("Git 操作仅支持桌面端");
-    }
-    const { execFileSync } = require("child_process");
-    try {
-      const execOpts: any = {
-        cwd: this.vaultPath,
-        encoding: opts.encoding === "buffer" ? undefined : "utf-8",
-        maxBuffer: 10 * 1024 * 1024,
-      };
-      const t = opts.timeout ?? 30000;
-      if (t > 0) execOpts.timeout = t;
-      return execFileSync("git", args, execOpts);
-    } catch (e: any) {
-      const msg = (e.stderr?.toString?.() || e.message || "Git 命令执行失败").trim();
-      const err = new Error(msg);
-      // Signal SIGTERM = killed by timeout
-      if (e.signal === "SIGTERM" || /ETIMEDOUT|timed out/i.test(msg)) {
-        (err as any).code = "TIMEOUT";
-      }
-      throw err;
-    }
-  }
 
   /** Async version using execFile — does NOT block the main thread. */
-  private execArgsAsync(
+  private execArgs(
     args: string[],
     opts: { encoding?: "utf-8" | "buffer"; timeout?: number } = {}
   ): Promise<string | Buffer> {
     if (this.isMobile) {
       return Promise.reject(new Error("Git 操作仅支持桌面端"));
     }
-    const { execFile } = require("child_process");
     return new Promise((resolve, reject) => {
       const execOpts: any = {
         cwd: this.vaultPath,
@@ -87,7 +72,7 @@ export class GitService {
   async isGitRepo(): Promise<boolean> {
     if (this.isMobile) return false;
     try {
-      this.execArgs(["rev-parse", "--is-inside-work-tree"]);
+      await this.execArgs(["rev-parse", "--is-inside-work-tree"]);
       return true;
     } catch {
       return false;
@@ -96,14 +81,15 @@ export class GitService {
 
   async initRepo(): Promise<void> {
     if (this.isMobile) throw new Error("Git 操作仅支持桌面端");
-    this.execArgs(["init"]);
+    await this.execArgs(["init"]);
+    this.clearStatusCache();
   }
 
   async ensureRemote(url: string, name: string): Promise<void> {
     if (this.isMobile) return;
     // Check if any existing remote already points to this URL — reuse it.
     try {
-      const remotesRaw = (this.execArgs(["remote", "-v"]) as string).trim();
+      const remotesRaw = (await this.execArgs(["remote", "-v"]) as string).trim();
       const lines = remotesRaw.split("\n");
       const byUrl: Record<string, string> = {};
       for (const line of lines) {
@@ -118,22 +104,22 @@ export class GitService {
 
     let isNew = false;
     try {
-      const existing = (this.execArgs(["remote", "get-url", name]) as string).trim();
+      const existing = (await this.execArgs(["remote", "get-url", name]) as string).trim();
       if (existing !== url) {
-        this.execArgs(["remote", "set-url", name, url]);
+        await this.execArgs(["remote", "set-url", name, url]);
       }
     } catch {
-      this.execArgs(["remote", "add", name, url]);
+      await this.execArgs(["remote", "add", name, url]);
       isNew = true;
     }
     if (isNew) {
-      try { this.execArgs(["fetch", name]); } catch { /* available after first push */ }
+      try { await this.execArgs(["fetch", name]); } catch { /* available after first push */ }
     }
   }
 
   async hasCommits(): Promise<boolean> {
     try {
-      this.execArgs(["rev-parse", "HEAD"]);
+      await this.execArgs(["rev-parse", "HEAD"]);
       return true;
     } catch {
       return false;
@@ -143,6 +129,16 @@ export class GitService {
 
   async getStatus(remoteName?: string, branchName?: string): Promise<GitStatus> {
     if (this.isMobile) return { clean: true, files: [], ahead: 0, behind: 0 };
+
+    const cached = this.statusCache;
+    if (
+      cached &&
+      cached.remoteName === remoteName &&
+      cached.branchName === branchName &&
+      Date.now() - cached.time < this.STATUS_CACHE_TTL
+    ) {
+      return cached.status;
+    }
 
     let clean = true;
     let files: string[] = [];
@@ -159,7 +155,7 @@ export class GitService {
     try {
       if (remoteName && branchName) {
         try {
-          const counts = this.execArgs([
+          const counts = await this.execArgs([
             "rev-list", "--left-right", "--count",
             `${remoteName}/${branchName}...${branchName}`,
           ]) as string;
@@ -168,8 +164,8 @@ export class GitService {
           ahead = parseInt(parts[1]) || 0;
         } catch { /* remote branch may not exist yet */ }
       } else {
-        const branch = (this.execArgs(["rev-parse", "--abbrev-ref", "HEAD"]) as string).trim();
-        const counts = this.execArgs([
+        const branch = (await this.execArgs(["rev-parse", "--abbrev-ref", "HEAD"]) as string).trim();
+        const counts = await this.execArgs([
           "rev-list", "--left-right", "--count",
           `${branch}@{upstream}...${branch}`,
         ]) as string;
@@ -179,13 +175,15 @@ export class GitService {
       }
     } catch { /* no upstream or no commits */ }
 
-    return { clean, files, ahead, behind };
+    const status: GitStatus = { clean, files, ahead, behind };
+    this.statusCache = { remoteName, branchName, status, time: Date.now() };
+    return status;
   }
 
   async getStatusFiles(): Promise<GitFileStatus[]> {
     if (this.isMobile) return [];
     try {
-      const buf = this.execArgs(
+      const buf = await this.execArgs(
         ["-c", "core.quotePath=false", "status", "--porcelain=v1", "-z"],
         { encoding: "buffer" }
       ) as Buffer;
@@ -217,25 +215,25 @@ export class GitService {
       if (!f || !f.trim()) continue;
       // git add first (works for new/modified files)
       try {
-        this.execArgs(["add", "--", f]);
+        await this.execArgs(["add", "--", f]);
         staged.push(f);
         continue;
       } catch {
         // Deleted-in-index files: git rm --cached
         try {
-          this.execArgs(["rm", "--cached", "--", f]);
+          await this.execArgs(["rm", "--cached", "--", f]);
           staged.push(f);
           continue;
         } catch { /* fall through */ }
         // git add -A (handles deletes as well)
         try {
-          this.execArgs(["add", "-A", "--", f]);
+          await this.execArgs(["add", "-A", "--", f]);
           staged.push(f);
           continue;
         } catch { /* fall through */ }
         // git add -f (force, bypass .gitignore)
         try {
-          this.execArgs(["add", "-f", "--", f]);
+          await this.execArgs(["add", "-f", "--", f]);
           staged.push(f);
           continue;
         } catch {
@@ -246,6 +244,7 @@ export class GitService {
     if (staged.length === 0 && files.length > 0) {
       throw new Error("没有文件可以暂存（所有文件均已不存在）");
     }
+    this.clearStatusCache();
     return staged;
   }
 
@@ -254,23 +253,23 @@ export class GitService {
     for (const f of files) {
       let ok = false;
       // Step 1: unstage if needed (ignore if not staged)
-      try { this.execArgs(["restore", "--staged", "--", f]); } catch { /* not staged */ }
+      try { await this.execArgs(["restore", "--staged", "--", f]); } catch { /* not staged */ }
       // Step 2: restore working tree from index
       try {
-        this.execArgs(["restore", "--", f]);
+        await this.execArgs(["restore", "--", f]);
         ok = true;
       } catch { /* try checkout fallback */ }
       // Step 3: git checkout HEAD (handles deleted files, staged+unstaged)
       if (!ok) {
         try {
-          this.execArgs(["checkout", "HEAD", "--", f]);
+          await this.execArgs(["checkout", "HEAD", "--", f]);
           ok = true;
         } catch { /* not in HEAD */ }
       }
       // Step 4: legacy git checkout
       if (!ok) {
         try {
-          this.execArgs(["checkout", "--", f]);
+          await this.execArgs(["checkout", "--", f]);
           ok = true;
         } catch { /* can't restore */ }
       }
@@ -281,31 +280,34 @@ export class GitService {
     if (restored.length === 0 && files.length > 0) {
       throw new Error("无法回滚任何文件");
     }
+    this.clearStatusCache();
     return restored;
   }
 
   async commit(message: string): Promise<boolean> {
     try {
-      this.execArgs(["diff", "--cached", "--quiet"]);
+      await this.execArgs(["diff", "--cached", "--quiet"]);
       return false; // No staged changes
     } catch {
       // Has staged changes, proceed
     }
-    this.execArgs(["commit", "-m", message]);
+    await this.execArgs(["commit", "-m", message]);
+    this.clearStatusCache();
     return true;
   }
 
   async stageAndCommit(message: string): Promise<boolean> {
-    this.execArgs(["add", "-A"]);
+    await this.execArgs(["add", "-A"]);
 
     try {
-      this.execArgs(["diff", "--cached", "--quiet"]);
+      await this.execArgs(["diff", "--cached", "--quiet"]);
       return false;
     } catch {
       // Has staged changes, proceed
     }
 
-    this.execArgs(["commit", "-m", message]);
+    await this.execArgs(["commit", "-m", message]);
+    this.clearStatusCache();
     return true;
   }
 
@@ -321,15 +323,17 @@ export class GitService {
     const args = this.withAuthArgs(username, password);
     args.push("push", "--set-upstream", remote, branch);
     try {
-      await this.execArgsAsync(args, { timeout });
+      await this.execArgs(args, { timeout });
       // Sync local tracking ref (in case push was killed just before it updated it).
-      try { await this.execArgsAsync(["fetch", remote, branch], { timeout: 30000 }); } catch { /* ignore */ }
+      try { await this.execArgs(["fetch", remote, branch], { timeout: 30000 }); } catch { /* ignore */ }
+      this.clearStatusCache();
       return "推送成功";
     } catch (e: any) {
       if (e?.code === "TIMEOUT") {
         // Push may have already reached the server. Verify by fetching and comparing HEAD.
         const reconciled = await this.verifyRemoteMatchesLocal(remote, branch, username, password);
         if (reconciled) {
+          this.clearStatusCache();
           return "推送成功（客户端超时，但服务端已完成）";
         }
       }
@@ -346,9 +350,9 @@ export class GitService {
   ): Promise<boolean> {
     try {
       const auth = this.withAuthArgs(username, password);
-      await this.execArgsAsync([...auth, "fetch", remote, branch], { timeout: 30000 });
-      const localHead = (this.execArgs(["rev-parse", "HEAD"]) as string).trim();
-      const remoteHead = (this.execArgs(["rev-parse", `${remote}/${branch}`]) as string).trim();
+      await this.execArgs([...auth, "fetch", remote, branch], { timeout: 30000 });
+      const localHead = (await this.execArgs(["rev-parse", "HEAD"]) as string).trim();
+      const remoteHead = (await this.execArgs(["rev-parse", `${remote}/${branch}`]) as string).trim();
       return localHead === remoteHead && localHead.length > 0;
     } catch {
       return false;
@@ -366,7 +370,8 @@ export class GitService {
     const timeout = min > 0 ? min * 60 * 1000 : 0;
     const args = this.withAuthArgs(username, password);
     args.push("pull", remote, branch, "--no-edit");
-    const output = await this.execArgsAsync(args, { timeout }) as string;
+    const output = await this.execArgs(args, { timeout }) as string;
+    this.clearStatusCache();
     return output.trim() || "拉取完成";
   }
 
@@ -393,7 +398,7 @@ export class GitService {
   async getRecentCommits(n: number): Promise<GitCommit[]> {
     if (this.isMobile) return [];
     try {
-      const output = this.execArgs(["log", "--format=%H%x00%an%x00%s%x00%ai", "-n", String(n)]) as string;
+      const output = await this.execArgs(["log", "--format=%H%x00%an%x00%s%x00%ai", "-n", String(n)]) as string;
       return output
         .trim()
         .split("\n")
@@ -410,7 +415,7 @@ export class GitService {
   async getCommitFiles(hash: string): Promise<string[]> {
     if (this.isMobile) return [];
     try {
-      const output = this.execArgs(["-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", hash]) as string;
+      const output = await this.execArgs(["-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", hash]) as string;
       return output.trim().split("\n").filter(Boolean);
     } catch {
       return [];

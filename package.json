@@ -4,9 +4,12 @@
   "description": "Obsidian plugin: LLM Wiki Dashboard",
   "main": "main.js",
   "scripts": {
-    "dev": "node esbuild.config.mjs",
-    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production && cat styles/*.css > styles.css",
-    "version": "node version-bump.mjs && git add manifest.json versions.json"
+     "dev": "node esbuild.config.mjs",
+     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+     "lint": "eslint src --ext .ts",
+     "lint:fix": "eslint src --ext .ts --fix",
+     "format": "eslint src --ext .ts --fix",
+     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +25,5 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "xregexp": "^5.1.2"
   }
 }

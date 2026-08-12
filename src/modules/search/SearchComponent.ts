@@ -16,6 +16,8 @@ type MatchType = "filename" | "title" | "alias" | "tag" | "fuzzy";
 export class SearchComponent extends BaseComponent {
   private index: SearchIndexEntry[] = [];
   private indexDirty = true;
+  private indexing = false;
+  private inputTimer: ReturnType<typeof setTimeout> | null = null;
   private searchInput: HTMLInputElement | null = null;
   private resultDropdown: HTMLElement | null = null;
   private blurTimer: ReturnType<typeof setTimeout> | null = null;
@@ -34,13 +36,10 @@ export class SearchComponent extends BaseComponent {
     this.resultDropdown.style.display = "none";
 
     this.ensureVaultListeners();
-    this.ensureIndex();
+    this.ensureIndex().catch(() => {});
 
-    this.searchInput.addEventListener("input", () => this.doSearch());
-    this.searchInput.addEventListener("focus", () => {
-      this.ensureIndex();
-      this.doSearch();
-    });
+    this.searchInput.addEventListener("input", () => this.handleInput());
+    this.searchInput.addEventListener("focus", () => this.handleInput());
     this.searchInput.addEventListener("blur", () => {
       this.blurTimer = setTimeout(() => {
         if (this.resultDropdown) this.resultDropdown.style.display = "none";
@@ -70,6 +69,7 @@ export class SearchComponent extends BaseComponent {
       this.vaultHandler = null;
     }
     if (this.blurTimer) { clearTimeout(this.blurTimer); this.blurTimer = null; }
+    if (this.inputTimer) { clearTimeout(this.inputTimer); this.inputTimer = null; }
     super.destroy();
   }
 
@@ -82,16 +82,24 @@ export class SearchComponent extends BaseComponent {
     this.app.metadataCache.on("changed", this.vaultHandler);
   }
 
-  private ensureIndex() {
-    if (!this.indexDirty) return;
-    this.buildIndex();
-    this.indexDirty = false;
+  private async ensureIndex(): Promise<void> {
+    if (!this.indexDirty || this.indexing) return;
+    this.indexing = true;
+    try {
+      await this.buildIndex();
+    } finally {
+      this.indexing = false;
+    }
   }
 
-  private buildIndex() {
+  private async buildIndex(): Promise<void> {
     this.index = [];
     const files = this.app.vault.getFiles().filter(f => f.extension === "md");
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (i > 0 && i % 50 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
       const cache = this.app.metadataCache.getFileCache(file);
       const frontmatter = cache?.frontmatter;
       const title = (frontmatter?.title as string) ?? "";
@@ -125,6 +133,7 @@ export class SearchComponent extends BaseComponent {
         searchText,
       });
     }
+    this.indexDirty = false;
   }
 
   private fuzzyMatch(text: string, query: string): boolean {
@@ -218,5 +227,16 @@ export class SearchComponent extends BaseComponent {
     }
 
     this.resultDropdown.style.display = "block";
+  }
+  private handleInput() {
+    if (this.inputTimer) clearTimeout(this.inputTimer);
+    this.inputTimer = setTimeout(() => {
+      this.runSearch();
+    }, 150);
+  }
+
+  private async runSearch() {
+    await this.ensureIndex();
+    this.doSearch();
   }
 }

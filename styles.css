@@ -734,6 +734,7 @@
   background: var(--background-modifier-hover);
   color: var(--text-accent);
 }
+
 /* ─── Module: File Stats ────────────────────────────────────────────────── */
 .dashboard-stat-total {
   display: flex;
@@ -905,6 +906,7 @@
   flex-shrink: 0;
   margin-left: 8px;
 }
+
 /* ─── Module: Git Sync ───────────────────────────────────────────────────── */
 
 .dashboard-git-mobile-hint {
@@ -1208,6 +1210,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 /* ─── Module: Heatmap ────────────────────────────────────────────────────── */
 
 .dashboard-heatmap-main-wrap {
@@ -1432,6 +1435,7 @@
 .dashboard-report-panel .dashboard-field {
   margin-bottom: 12px;
 }
+
 /* ─── Module: Large Files ───────────────────────────────────────────────── */
 .dashboard-large-file-list {
   display: flex;
@@ -1476,6 +1480,7 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
 /* ─── Module: LLM Command ───────────────────────────────────────────────── */
 .dashboard-select {
   width: 100%;
@@ -1533,6 +1538,7 @@
   border-radius: var(--radius-s);
   margin-top: 4px;
 }
+
 /* ─── Mobile Responsive ─────────────────────────────────────────────────── */
 /* iOS 手机屏幕约 390-430px，平板约 768-1024px */
 
@@ -1970,6 +1976,7 @@ body.is-phone .dashboard-scroll {
   -webkit-overflow-scrolling: touch;
   padding-bottom: 48px; /* 底部留白，避免被 iOS 底部横条遮挡 */
 }
+
 /* ─── Module: Operation Log ─────────────────────────────────────────────── */
 
 .dashboard-log-list {
@@ -2024,6 +2031,7 @@ body.is-phone .dashboard-scroll {
   font-size: 10px;
   white-space: nowrap;
 }
+
 /* ─── Module: Plugin Manage ─────────────────────────────────────────────── */
 .dashboard-plugin-table {
   width: 100%;
@@ -2126,6 +2134,7 @@ body.is-phone .dashboard-scroll {
 .dashboard-toggle input:disabled + .dashboard-toggle-slider {
   opacity: 0.5;
 }
+
 /* ─── Module: Remotely Save ─────────────────────────────────────────────── */
 .dashboard-sync-body {
   padding: 6px 0;
@@ -2256,6 +2265,7 @@ body.is-phone .dashboard-scroll {
   border-left-color: var(--text-accent);
   color: var(--text-normal);
 }
+
 /* ─── Module: Task Quick Add ─────────────────────────────────────────────── */
 .dashboard-task-row {
   display: flex;
@@ -2368,6 +2378,7 @@ body.is-phone .dashboard-scroll {
   gap: 8px;
   margin-top: 20px;
 }
+
 /* ─── Voice Transcription ────────────────────────────────────────────────── */
 
 .dashboard-voice-body {

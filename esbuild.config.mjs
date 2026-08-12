@@ -1,7 +1,8 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
-import { execSync } from "child_process";
+ import { readdirSync, readFileSync, writeFileSync } from "fs";
+ import { join } from "path";
 
 const prod = process.argv[2] === "production";
 
@@ -9,12 +10,18 @@ const cssConcatPlugin = {
   name: "css-concat",
   setup(build) {
     build.onEnd(() => {
-      try {
-        execSync("cat styles/*.css > styles.css");
-        console.log("  CSS: concatenated styles/*.css → styles.css");
-      } catch (e) {
-        console.error("  CSS concat failed:", e.message);
-      }
+       try {
+         const files = readdirSync("styles")
+           .filter((f) => f.endsWith(".css"))
+           .sort();
+         const combined = files
+           .map((f) => readFileSync(join("styles", f), "utf-8"))
+           .join("\n");
+         writeFileSync("styles.css", combined);
+         console.log(`  CSS: concatenated ${files.length} file(s) → styles.css`);
+       } catch (e) {
+         console.error("  CSS concat failed:", e.message);
+       }
     });
   },
 };

@@ -209,23 +209,30 @@ var FileService = class {
       emptyFilesList: emptyFilesArr
     };
   }
-  countFilesInFolder(folderPath, allFiles) {
+  countFilesInFolder(folderPath, _allFiles) {
     const folder = this.findFolder(folderPath);
-    if (folder) {
-      const prefix = folder.path + "/";
-      return allFiles.filter((f) => f.path.startsWith(prefix)).length;
+    if (!folder)
+      return 0;
+    return this.countFilesRecursive(folder);
+  }
+  countFilesRecursive(folder) {
+    let count = 0;
+    for (const child of folder.children) {
+      if (child instanceof import_obsidian.TFile)
+        count++;
+      else if (child instanceof import_obsidian.TFolder)
+        count += this.countFilesRecursive(child);
     }
-    return allFiles.filter((f) => f.path.startsWith(folderPath + "/")).length;
+    return count;
   }
   findFolder(path) {
     const pathLower = path.toLowerCase();
-    let found = null;
-    this.app.vault.getAllLoadedFiles().forEach((f) => {
+    for (const f of this.app.vault.getAllLoadedFiles()) {
       if (f instanceof import_obsidian.TFolder && f.path.toLowerCase() === pathLower) {
-        found = f;
+        return f;
       }
-    });
-    return found;
+    }
+    return null;
   }
   calcHealthScore(total, orphan, nosource, empty) {
     if (total === 0)
@@ -594,7 +601,7 @@ var LLMService = class {
     let buffer = "";
     let full = "";
     let totalTokens = 0;
-    while (true) {
+    for (; ; ) {
       const { done, value } = await reader.read();
       if (done)
         break;
@@ -664,7 +671,8 @@ var LLMService = class {
     var _a, _b;
     const vaultData = await this.persistence.readJSON(this.vaultPath);
     const localData = this.loadLocalStoreSync();
-    let store = vaultData != null ? vaultData : localData;
+    const store = vaultData != null ? vaultData : localData;
+    let _unusedStore;
     if (!vaultData && Object.keys(localData).length > 0) {
       this.persistence.writeJSON(this.vaultPath, localData).catch(() => {
       });
@@ -864,10 +872,16 @@ var HeatmapService = class {
 
 // src/modules/git-sync/GitService.ts
 var import_obsidian5 = require("obsidian");
+var import_child_process = require("child_process");
 var GitService = class {
   constructor(app) {
+    this.statusCache = null;
+    this.STATUS_CACHE_TTL = 2e3;
     this.app = app;
     this.vaultPath = this.getVaultPath();
+  }
+  clearStatusCache() {
+    this.statusCache = null;
   }
   getVaultPath() {
     var _a, _b, _c;
@@ -880,37 +894,11 @@ var GitService = class {
   get isMobile() {
     return import_obsidian5.Platform.isMobile;
   }
-  execArgs(args, opts = {}) {
-    var _a, _b, _c;
-    if (this.isMobile) {
-      throw new Error("Git \u64CD\u4F5C\u4EC5\u652F\u6301\u684C\u9762\u7AEF");
-    }
-    const { execFileSync } = require("child_process");
-    try {
-      const execOpts = {
-        cwd: this.vaultPath,
-        encoding: opts.encoding === "buffer" ? void 0 : "utf-8",
-        maxBuffer: 10 * 1024 * 1024
-      };
-      const t = (_a = opts.timeout) != null ? _a : 3e4;
-      if (t > 0)
-        execOpts.timeout = t;
-      return execFileSync("git", args, execOpts);
-    } catch (e) {
-      const msg = (((_c = (_b = e.stderr) == null ? void 0 : _b.toString) == null ? void 0 : _c.call(_b)) || e.message || "Git \u547D\u4EE4\u6267\u884C\u5931\u8D25").trim();
-      const err = new Error(msg);
-      if (e.signal === "SIGTERM" || /ETIMEDOUT|timed out/i.test(msg)) {
-        err.code = "TIMEOUT";
-      }
-      throw err;
-    }
-  }
   /** Async version using execFile — does NOT block the main thread. */
-  execArgsAsync(args, opts = {}) {
+  execArgs(args, opts = {}) {
     if (this.isMobile) {
       return Promise.reject(new Error("Git \u64CD\u4F5C\u4EC5\u652F\u6301\u684C\u9762\u7AEF"));
     }
-    const { execFile } = require("child_process");
     return new Promise((resolve, reject) => {
       var _a;
       const execOpts = {
@@ -921,7 +909,7 @@ var GitService = class {
       const t = (_a = opts.timeout) != null ? _a : 3e4;
       if (t > 0)
         execOpts.timeout = t;
-      execFile("git", args, execOpts, (error, stdout, stderr) => {
+      (0, import_child_process.execFile)("git", args, execOpts, (error, stdout, stderr) => {
         if (error) {
           const msg = (stderr || error.message || "Git \u547D\u4EE4\u6267\u884C\u5931\u8D25").trim();
           const err = new Error(msg);
@@ -939,7 +927,7 @@ var GitService = class {
     if (this.isMobile)
       return false;
     try {
-      this.execArgs(["rev-parse", "--is-inside-work-tree"]);
+      await this.execArgs(["rev-parse", "--is-inside-work-tree"]);
       return true;
     } catch (e) {
       return false;
@@ -948,13 +936,14 @@ var GitService = class {
   async initRepo() {
     if (this.isMobile)
       throw new Error("Git \u64CD\u4F5C\u4EC5\u652F\u6301\u684C\u9762\u7AEF");
-    this.execArgs(["init"]);
+    await this.execArgs(["init"]);
+    this.clearStatusCache();
   }
   async ensureRemote(url, name2) {
     if (this.isMobile)
       return;
     try {
-      const remotesRaw = this.execArgs(["remote", "-v"]).trim();
+      const remotesRaw = (await this.execArgs(["remote", "-v"])).trim();
       const lines = remotesRaw.split("\n");
       const byUrl = {};
       for (const line of lines) {
@@ -969,24 +958,24 @@ var GitService = class {
     }
     let isNew = false;
     try {
-      const existing = this.execArgs(["remote", "get-url", name2]).trim();
+      const existing = (await this.execArgs(["remote", "get-url", name2])).trim();
       if (existing !== url) {
-        this.execArgs(["remote", "set-url", name2, url]);
+        await this.execArgs(["remote", "set-url", name2, url]);
       }
     } catch (e) {
-      this.execArgs(["remote", "add", name2, url]);
+      await this.execArgs(["remote", "add", name2, url]);
       isNew = true;
     }
     if (isNew) {
       try {
-        this.execArgs(["fetch", name2]);
+        await this.execArgs(["fetch", name2]);
       } catch (e) {
       }
     }
   }
   async hasCommits() {
     try {
-      this.execArgs(["rev-parse", "HEAD"]);
+      await this.execArgs(["rev-parse", "HEAD"]);
       return true;
     } catch (e) {
       return false;
@@ -995,6 +984,10 @@ var GitService = class {
   async getStatus(remoteName, branchName) {
     if (this.isMobile)
       return { clean: true, files: [], ahead: 0, behind: 0 };
+    const cached = this.statusCache;
+    if (cached && cached.remoteName === remoteName && cached.branchName === branchName && Date.now() - cached.time < this.STATUS_CACHE_TTL) {
+      return cached.status;
+    }
     let clean = true;
     let files = [];
     try {
@@ -1010,7 +1003,7 @@ var GitService = class {
     try {
       if (remoteName && branchName) {
         try {
-          const counts = this.execArgs([
+          const counts = await this.execArgs([
             "rev-list",
             "--left-right",
             "--count",
@@ -1022,8 +1015,8 @@ var GitService = class {
         } catch (e) {
         }
       } else {
-        const branch = this.execArgs(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
-        const counts = this.execArgs([
+        const branch = (await this.execArgs(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+        const counts = await this.execArgs([
           "rev-list",
           "--left-right",
           "--count",
@@ -1035,13 +1028,15 @@ var GitService = class {
       }
     } catch (e) {
     }
-    return { clean, files, ahead, behind };
+    const status = { clean, files, ahead, behind };
+    this.statusCache = { remoteName, branchName, status, time: Date.now() };
+    return status;
   }
   async getStatusFiles() {
     if (this.isMobile)
       return [];
     try {
-      const buf = this.execArgs(
+      const buf = await this.execArgs(
         ["-c", "core.quotePath=false", "status", "--porcelain=v1", "-z"],
         { encoding: "buffer" }
       );
@@ -1073,24 +1068,24 @@ var GitService = class {
       if (!f || !f.trim())
         continue;
       try {
-        this.execArgs(["add", "--", f]);
+        await this.execArgs(["add", "--", f]);
         staged.push(f);
         continue;
       } catch (e) {
         try {
-          this.execArgs(["rm", "--cached", "--", f]);
+          await this.execArgs(["rm", "--cached", "--", f]);
           staged.push(f);
           continue;
         } catch (e2) {
         }
         try {
-          this.execArgs(["add", "-A", "--", f]);
+          await this.execArgs(["add", "-A", "--", f]);
           staged.push(f);
           continue;
         } catch (e2) {
         }
         try {
-          this.execArgs(["add", "-f", "--", f]);
+          await this.execArgs(["add", "-f", "--", f]);
           staged.push(f);
           continue;
         } catch (e2) {
@@ -1101,6 +1096,7 @@ var GitService = class {
     if (staged.length === 0 && files.length > 0) {
       throw new Error("\u6CA1\u6709\u6587\u4EF6\u53EF\u4EE5\u6682\u5B58\uFF08\u6240\u6709\u6587\u4EF6\u5747\u5DF2\u4E0D\u5B58\u5728\uFF09");
     }
+    this.clearStatusCache();
     return staged;
   }
   async restoreFiles(files) {
@@ -1108,24 +1104,24 @@ var GitService = class {
     for (const f of files) {
       let ok = false;
       try {
-        this.execArgs(["restore", "--staged", "--", f]);
+        await this.execArgs(["restore", "--staged", "--", f]);
       } catch (e) {
       }
       try {
-        this.execArgs(["restore", "--", f]);
+        await this.execArgs(["restore", "--", f]);
         ok = true;
       } catch (e) {
       }
       if (!ok) {
         try {
-          this.execArgs(["checkout", "HEAD", "--", f]);
+          await this.execArgs(["checkout", "HEAD", "--", f]);
           ok = true;
         } catch (e) {
         }
       }
       if (!ok) {
         try {
-          this.execArgs(["checkout", "--", f]);
+          await this.execArgs(["checkout", "--", f]);
           ok = true;
         } catch (e) {
         }
@@ -1137,25 +1133,28 @@ var GitService = class {
     if (restored.length === 0 && files.length > 0) {
       throw new Error("\u65E0\u6CD5\u56DE\u6EDA\u4EFB\u4F55\u6587\u4EF6");
     }
+    this.clearStatusCache();
     return restored;
   }
   async commit(message) {
     try {
-      this.execArgs(["diff", "--cached", "--quiet"]);
+      await this.execArgs(["diff", "--cached", "--quiet"]);
       return false;
     } catch (e) {
     }
-    this.execArgs(["commit", "-m", message]);
+    await this.execArgs(["commit", "-m", message]);
+    this.clearStatusCache();
     return true;
   }
   async stageAndCommit(message) {
-    this.execArgs(["add", "-A"]);
+    await this.execArgs(["add", "-A"]);
     try {
-      this.execArgs(["diff", "--cached", "--quiet"]);
+      await this.execArgs(["diff", "--cached", "--quiet"]);
       return false;
     } catch (e) {
     }
-    this.execArgs(["commit", "-m", message]);
+    await this.execArgs(["commit", "-m", message]);
+    this.clearStatusCache();
     return true;
   }
   async push(remote, branch, username, password, timeoutMinutes) {
@@ -1164,16 +1163,18 @@ var GitService = class {
     const args = this.withAuthArgs(username, password);
     args.push("push", "--set-upstream", remote, branch);
     try {
-      await this.execArgsAsync(args, { timeout });
+      await this.execArgs(args, { timeout });
       try {
-        await this.execArgsAsync(["fetch", remote, branch], { timeout: 3e4 });
+        await this.execArgs(["fetch", remote, branch], { timeout: 3e4 });
       } catch (e) {
       }
+      this.clearStatusCache();
       return "\u63A8\u9001\u6210\u529F";
     } catch (e) {
       if ((e == null ? void 0 : e.code) === "TIMEOUT") {
         const reconciled = await this.verifyRemoteMatchesLocal(remote, branch, username, password);
         if (reconciled) {
+          this.clearStatusCache();
           return "\u63A8\u9001\u6210\u529F\uFF08\u5BA2\u6237\u7AEF\u8D85\u65F6\uFF0C\u4F46\u670D\u52A1\u7AEF\u5DF2\u5B8C\u6210\uFF09";
         }
       }
@@ -1184,9 +1185,9 @@ var GitService = class {
   async verifyRemoteMatchesLocal(remote, branch, username, password) {
     try {
       const auth = this.withAuthArgs(username, password);
-      await this.execArgsAsync([...auth, "fetch", remote, branch], { timeout: 3e4 });
-      const localHead = this.execArgs(["rev-parse", "HEAD"]).trim();
-      const remoteHead = this.execArgs(["rev-parse", `${remote}/${branch}`]).trim();
+      await this.execArgs([...auth, "fetch", remote, branch], { timeout: 3e4 });
+      const localHead = (await this.execArgs(["rev-parse", "HEAD"])).trim();
+      const remoteHead = (await this.execArgs(["rev-parse", `${remote}/${branch}`])).trim();
       return localHead === remoteHead && localHead.length > 0;
     } catch (e) {
       return false;
@@ -1197,7 +1198,8 @@ var GitService = class {
     const timeout = min > 0 ? min * 60 * 1e3 : 0;
     const args = this.withAuthArgs(username, password);
     args.push("pull", remote, branch, "--no-edit");
-    const output = await this.execArgsAsync(args, { timeout });
+    const output = await this.execArgs(args, { timeout });
+    this.clearStatusCache();
     return output.trim() || "\u62C9\u53D6\u5B8C\u6210";
   }
   /** Prefix git args with `-c http.extraHeader=...` for GitHub token auth, avoiding token in URL. */
@@ -1215,7 +1217,7 @@ var GitService = class {
     if (this.isMobile)
       return [];
     try {
-      const output = this.execArgs(["log", "--format=%H%x00%an%x00%s%x00%ai", "-n", String(n)]);
+      const output = await this.execArgs(["log", "--format=%H%x00%an%x00%s%x00%ai", "-n", String(n)]);
       return output.trim().split("\n").filter(Boolean).map((line) => {
         const parts = line.split("\0");
         return { hash: parts[0].slice(0, 7), message: parts[2], date: parts[3], author: parts[1] };
@@ -1228,7 +1230,7 @@ var GitService = class {
     if (this.isMobile)
       return [];
     try {
-      const output = this.execArgs(["-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", hash]);
+      const output = await this.execArgs(["-c", "core.quotePath=false", "diff-tree", "--no-commit-id", "--name-only", "-r", hash]);
       return output.trim().split("\n").filter(Boolean);
     } catch (e) {
       return [];
@@ -2370,6 +2372,8 @@ var SearchComponent = class extends BaseComponent {
     super(...arguments);
     this.index = [];
     this.indexDirty = true;
+    this.indexing = false;
+    this.inputTimer = null;
     this.searchInput = null;
     this.resultDropdown = null;
     this.blurTimer = null;
@@ -2387,12 +2391,10 @@ var SearchComponent = class extends BaseComponent {
     this.resultDropdown = searchWrap.createDiv("dashboard-search-dropdown");
     this.resultDropdown.style.display = "none";
     this.ensureVaultListeners();
-    this.ensureIndex();
-    this.searchInput.addEventListener("input", () => this.doSearch());
-    this.searchInput.addEventListener("focus", () => {
-      this.ensureIndex();
-      this.doSearch();
+    this.ensureIndex().catch(() => {
     });
+    this.searchInput.addEventListener("input", () => this.handleInput());
+    this.searchInput.addEventListener("focus", () => this.handleInput());
     this.searchInput.addEventListener("blur", () => {
       this.blurTimer = setTimeout(() => {
         if (this.resultDropdown)
@@ -2427,6 +2429,10 @@ var SearchComponent = class extends BaseComponent {
       clearTimeout(this.blurTimer);
       this.blurTimer = null;
     }
+    if (this.inputTimer) {
+      clearTimeout(this.inputTimer);
+      this.inputTimer = null;
+    }
     super.destroy();
   }
   ensureVaultListeners() {
@@ -2440,17 +2446,25 @@ var SearchComponent = class extends BaseComponent {
     this.app.vault.on("rename", this.vaultHandler);
     this.app.metadataCache.on("changed", this.vaultHandler);
   }
-  ensureIndex() {
-    if (!this.indexDirty)
+  async ensureIndex() {
+    if (!this.indexDirty || this.indexing)
       return;
-    this.buildIndex();
-    this.indexDirty = false;
+    this.indexing = true;
+    try {
+      await this.buildIndex();
+    } finally {
+      this.indexing = false;
+    }
   }
-  buildIndex() {
+  async buildIndex() {
     var _a;
     this.index = [];
     const files = this.app.vault.getFiles().filter((f) => f.extension === "md");
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (i > 0 && i % 50 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
       const cache = this.app.metadataCache.getFileCache(file);
       const frontmatter = cache == null ? void 0 : cache.frontmatter;
       const title = (_a = frontmatter == null ? void 0 : frontmatter.title) != null ? _a : "";
@@ -2486,6 +2500,7 @@ var SearchComponent = class extends BaseComponent {
         searchText
       });
     }
+    this.indexDirty = false;
   }
   fuzzyMatch(text, query) {
     const t = text.toLowerCase();
@@ -2595,6 +2610,17 @@ var SearchComponent = class extends BaseComponent {
       });
     }
     this.resultDropdown.style.display = "block";
+  }
+  handleInput() {
+    if (this.inputTimer)
+      clearTimeout(this.inputTimer);
+    this.inputTimer = setTimeout(() => {
+      this.runSearch();
+    }, 150);
+  }
+  async runSearch() {
+    await this.ensureIndex();
+    this.doSearch();
   }
 };
 
@@ -3153,24 +3179,51 @@ var HeatmapComponent = class _HeatmapComponent extends BaseComponent {
             isFuture ? "future" : ""
           ].filter(Boolean).join(" ")
         });
+        cell.setAttribute("data-date", dateStr);
+        cell.setAttribute("data-count", String(val));
         if (!isFuture) {
           cell.style.cursor = "pointer";
-          let tip = null;
-          cell.addEventListener("mouseenter", () => {
-            const rect = cell.getBoundingClientRect();
-            tip = document.body.createDiv("dashboard-heatmap-tip");
-            tip.textContent = `${dateStr}: ${val} \u6B21\u64CD\u4F5C`;
-            tip.style.top = `${rect.top - 28}px`;
-            tip.style.left = `${Math.min(rect.left, window.innerWidth - 160)}px`;
-          });
-          cell.addEventListener("mouseleave", () => {
-            tip == null ? void 0 : tip.remove();
-            tip = null;
-          });
-          cell.addEventListener("click", () => this.openOrCreateReport("daily", cellDate));
         }
       }
     }
+    let tooltip = null;
+    const removeTooltip = () => {
+      tooltip == null ? void 0 : tooltip.remove();
+      tooltip = null;
+    };
+    body.addEventListener("mouseover", (e) => {
+      const cell = e.target.closest(".dashboard-heatmap-cell");
+      if (!cell || cell.classList.contains("future"))
+        return;
+      const date = cell.getAttribute("data-date");
+      const count = cell.getAttribute("data-count");
+      if (!date)
+        return;
+      removeTooltip();
+      const rect = cell.getBoundingClientRect();
+      tooltip = document.body.createDiv("dashboard-heatmap-tip");
+      tooltip.textContent = `${date}: ${count != null ? count : "0"} \u6B21\u64CD\u4F5C`;
+      tooltip.style.top = `${rect.top - 28}px`;
+      tooltip.style.left = `${Math.min(rect.left, window.innerWidth - 160)}px`;
+    });
+    body.addEventListener("mouseout", (e) => {
+      const cell = e.target.closest(".dashboard-heatmap-cell");
+      if (!cell)
+        return;
+      const related = e.relatedTarget;
+      if (related && cell.contains(related))
+        return;
+      removeTooltip();
+    });
+    body.addEventListener("click", (e) => {
+      const cell = e.target.closest(".dashboard-heatmap-cell");
+      if (!cell || cell.classList.contains("future"))
+        return;
+      const date = cell.getAttribute("data-date");
+      if (!date)
+        return;
+      this.openOrCreateReport("daily", new Date(date));
+    });
     const legendRow = body.createDiv("dashboard-heatmap-legend-row");
     const legend = legendRow.createDiv("dashboard-heatmap-legend");
     legend.createEl("span", { text: "\u5C11", cls: "dashboard-heatmap-legend-label" });
@@ -5338,7 +5391,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       this.llmService,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       },
       () => this.render()
     );
@@ -5349,7 +5401,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       settings,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       }
     );
     this.heatmapComponent = new HeatmapComponent(
@@ -5358,7 +5409,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       this.heatmapService,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       }
     );
     this.llmCommandComponent = new LLMCommandComponent(
@@ -5374,7 +5424,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       this.gitService,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       },
       () => this.gitSyncComponent.setupAutoPush()
     );
@@ -5384,7 +5433,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       settings,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       }
     );
     this.pluginManageComponent = new PluginManageComponent(this.app, settings);
@@ -5393,7 +5441,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       settings,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       }
     );
     this.largeFilesComponent = new LargeFilesComponent(
@@ -5401,7 +5448,6 @@ var DashboardView = class extends import_obsidian26.ItemView {
       settings,
       async (s) => {
         await this.onSettingsChange(s);
-        this.updateSettings(s);
       }
     );
     this.components = {
@@ -5558,15 +5604,12 @@ var DashboardView = class extends import_obsidian26.ItemView {
       const containerScrollTop = container.scrollTop;
       const offscreen = document.createElement("div");
       offscreen.addClass("dashboard-root");
-      await this.headerComponent.render(offscreen);
-      await this.searchComponent.render(offscreen);
-      await this.workspaceBarComponent.render(offscreen);
-      const scroll = offscreen.createDiv("dashboard-scroll");
       const order = this.settings.moduleOrder || [];
       const visibility = this.settings.moduleVisibility || {};
       const deviceVisibility = this.settings.moduleDeviceVisibility || {};
       const isPhone = import_obsidian26.Platform.isPhone;
       const visibleOrder = [];
+      const moduleWraps = [];
       for (const moduleId of order) {
         if (visibility[moduleId] === false)
           continue;
@@ -5579,8 +5622,24 @@ var DashboardView = class extends import_obsidian26.ItemView {
         if (!comp)
           continue;
         visibleOrder.push(moduleId);
-        await comp.render(scroll);
+        moduleWraps.push({ id: moduleId, wrap: document.createElement("div"), comp });
       }
+      const headerWrap = document.createElement("div");
+      const searchWrap = document.createElement("div");
+      const workspaceWrap = document.createElement("div");
+      await Promise.all([
+        this.headerComponent.render(headerWrap),
+        this.searchComponent.render(searchWrap),
+        this.workspaceBarComponent.render(workspaceWrap),
+        ...moduleWraps.map(({ wrap, comp }) => comp.render(wrap))
+      ]);
+      offscreen.appendChild(headerWrap.firstElementChild);
+      offscreen.appendChild(searchWrap.firstElementChild);
+      offscreen.appendChild(workspaceWrap.firstElementChild);
+      const scroll = offscreen.createDiv("dashboard-scroll");
+      moduleWraps.forEach(({ wrap }) => {
+        scroll.appendChild(wrap.firstElementChild);
+      });
       const moduleEls = scroll.querySelectorAll(".dashboard-module");
       moduleEls.forEach((modEl, index) => {
         const moduleId = visibleOrder[index];
@@ -5597,64 +5656,93 @@ var DashboardView = class extends import_obsidian26.ItemView {
         toggle.className = "dashboard-module-collapse-toggle";
         toggle.innerHTML = "\u25BE";
         toggle.setAttribute("title", "\u6298\u53E0/\u5C55\u5F00");
-        toggle.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const collapsed = modEl.classList.toggle("dashboard-module-collapsed");
-          setModuleCollapsed(moduleId, collapsed);
-        });
-        header.addEventListener("click", (e) => {
-          const target = e.target;
-          if (target.closest(".dashboard-module-collapse-toggle") || target.closest(".dashboard-module-drag-handle") || target.closest("button") || target.closest("a") || target.closest("input") || target.closest("select")) {
-            return;
-          }
-          const collapsed = modEl.classList.toggle("dashboard-module-collapsed");
-          setModuleCollapsed(moduleId, collapsed);
-        });
         const handle = document.createElement("span");
         handle.className = "dashboard-module-drag-handle";
         handle.innerHTML = "\u22EE\u22EE";
         handle.setAttribute("draggable", "true");
         handle.setAttribute("title", "\u62D6\u62FD\u6392\u5E8F");
-        handle.addEventListener("dragstart", (e) => {
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", moduleId);
-          modEl.classList.add("dragging");
-        });
-        handle.addEventListener("dragend", () => {
-          modEl.classList.remove("dragging");
-          scroll.querySelectorAll(".dashboard-module").forEach((el) => el.classList.remove("drag-over"));
-        });
         header.prepend(toggle);
         header.prepend(handle);
-        modEl.addEventListener("dragover", (e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          const dragging = scroll.querySelector(".dashboard-module.dragging");
-          if (!dragging || dragging === modEl)
-            return;
-          modEl.classList.add("drag-over");
-        });
-        modEl.addEventListener("dragleave", (e) => {
-          if (!modEl.contains(e.relatedTarget)) {
-            modEl.classList.remove("drag-over");
-          }
-        });
-        modEl.addEventListener("drop", async (e) => {
-          e.preventDefault();
+      });
+      scroll.addEventListener("click", (e) => {
+        const toggle = e.target.closest(".dashboard-module-collapse-toggle");
+        const handle = e.target.closest(".dashboard-module-drag-handle");
+        const header = e.target.closest(".dashboard-module-header");
+        if (!header)
+          return;
+        const modEl = header.closest(".dashboard-module");
+        const moduleId = modEl == null ? void 0 : modEl.getAttribute("data-module-id");
+        if (!moduleId)
+          return;
+        if (handle)
+          return;
+        if (toggle) {
+          e.stopPropagation();
+          const collapsed2 = modEl.classList.toggle("dashboard-module-collapsed");
+          setModuleCollapsed(moduleId, collapsed2);
+          return;
+        }
+        const target = e.target;
+        if (target.closest("button") || target.closest("a") || target.closest("input") || target.closest("select")) {
+          return;
+        }
+        const collapsed = modEl.classList.toggle("dashboard-module-collapsed");
+        setModuleCollapsed(moduleId, collapsed);
+      });
+      scroll.addEventListener("dragstart", (e) => {
+        const handle = e.target.closest(".dashboard-module-drag-handle");
+        if (!handle)
+          return;
+        const modEl = handle.closest(".dashboard-module");
+        const moduleId = modEl == null ? void 0 : modEl.getAttribute("data-module-id");
+        if (!moduleId)
+          return;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", moduleId);
+        modEl.classList.add("dragging");
+      });
+      scroll.addEventListener("dragend", () => {
+        scroll.querySelectorAll(".dashboard-module.dragging").forEach((el) => el.classList.remove("dragging"));
+        scroll.querySelectorAll(".dashboard-module.drag-over").forEach((el) => el.classList.remove("drag-over"));
+      });
+      scroll.addEventListener("dragover", (e) => {
+        const modEl = e.target.closest(".dashboard-module");
+        if (!modEl)
+          return;
+        const dragging = scroll.querySelector(".dashboard-module.dragging");
+        if (!dragging || dragging === modEl)
+          return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        modEl.classList.add("drag-over");
+      });
+      scroll.addEventListener("dragleave", (e) => {
+        const modEl = e.target.closest(".dashboard-module");
+        if (!modEl)
+          return;
+        if (!modEl.contains(e.relatedTarget)) {
           modEl.classList.remove("drag-over");
-          const fromId = e.dataTransfer.getData("text/plain");
-          if (!fromId || fromId === moduleId)
-            return;
-          const newOrder = [...this.settings.moduleOrder];
-          const fromIdx = newOrder.indexOf(fromId);
-          const toIdx = newOrder.indexOf(moduleId);
-          if (fromIdx === -1 || toIdx === -1)
-            return;
-          newOrder.splice(fromIdx, 1);
-          newOrder.splice(toIdx, 0, fromId);
-          this.settings.moduleOrder = newOrder;
-          await this.onSettingsChange(this.settings);
-        });
+        }
+      });
+      scroll.addEventListener("drop", async (e) => {
+        const modEl = e.target.closest(".dashboard-module");
+        if (!modEl)
+          return;
+        const moduleId = modEl.getAttribute("data-module-id");
+        const fromId = e.dataTransfer.getData("text/plain");
+        if (!fromId || !moduleId || fromId === moduleId)
+          return;
+        e.preventDefault();
+        modEl.classList.remove("drag-over");
+        const newOrder = [...this.settings.moduleOrder];
+        const fromIdx = newOrder.indexOf(fromId);
+        const toIdx = newOrder.indexOf(moduleId);
+        if (fromIdx === -1 || toIdx === -1)
+          return;
+        newOrder.splice(fromIdx, 1);
+        newOrder.splice(toIdx, 0, fromId);
+        this.settings.moduleOrder = newOrder;
+        await this.onSettingsChange(this.settings);
       });
       container.replaceChildren(offscreen);
       container.scrollTop = containerScrollTop;
@@ -5953,10 +6041,11 @@ var LLMWikiDashboardPlugin = class extends import_obsidian31.Plugin {
     const saved = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     if (saved == null ? void 0 : saved.reportConfigs) {
-      this.settings.reportConfigs = Object.assign({}, DEFAULT_SETTINGS.reportConfigs);
+      this.settings.reportConfigs = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.reportConfigs));
       for (const key of Object.keys(this.settings.reportConfigs)) {
-        if (saved.reportConfigs[key]) {
-          Object.assign(this.settings.reportConfigs[key], saved.reportConfigs[key]);
+        const savedConfig = saved.reportConfigs[key];
+        if (savedConfig != null) {
+          Object.assign(this.settings.reportConfigs[key], savedConfig);
         }
       }
     }
