@@ -2,3 +2,7 @@ node_modules/
 .idea/
 .DS_Store
 *.log
+
+ # Generated build artifacts
+ main.js
+ styles.css
