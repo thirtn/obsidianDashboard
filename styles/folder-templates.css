@@ -1,65 +1,22 @@
 /* ─── Module: Folder Templates ──────────────────────────────────────────── */
-.dashboard-folder-template-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px;
-  margin-bottom: 6px;
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.dashboard-folder-template-summary strong {
-  color: var(--text-normal);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dashboard-folder-template-rule-list {
+.dashboard-folder-template-editor .dashboard-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  margin-bottom: 10px;
 }
 
-.dashboard-folder-template-rule-summary {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(140px, 1.4fr);
-  gap: 10px;
-  padding: 3px 6px;
-  border-radius: var(--radius-s);
+.dashboard-folder-template-editor .dashboard-field > label {
+  font-size: var(--font-ui-small);
   color: var(--text-muted);
-  font-size: 11px;
-}
-
-.dashboard-folder-template-rule-summary span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dashboard-folder-template-rule-summary span:first-child {
-  color: var(--text-normal);
-}
-
-.dashboard-folder-template-skip {
-  color: var(--text-faint);
-}
-
-.dashboard-folder-template-modal {
-  width: min(760px, calc(100vw - 40px));
-  max-width: calc(100vw - 40px);
-  box-sizing: border-box;
-  overflow-x: hidden;
+  font-weight: 500;
 }
 
 .dashboard-folder-template-toggle-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 14px 0;
+  margin: 0 0 10px;
 }
 
 .dashboard-folder-template-rules {
@@ -89,40 +46,18 @@
 
 .dashboard-folder-template-path-input {
   width: 100%;
-}
-
-.dashboard-folder-template-suggestions {
-  position: absolute;
-  z-index: 1000;
-  top: calc(100% + 3px);
-  left: 0;
-  right: 0;
-  max-height: 220px;
-  overflow-y: auto;
+  padding: 6px 8px;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   background: var(--background-primary);
-  box-shadow: var(--shadow-s);
-}
-
-.dashboard-folder-template-suggestion {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
   color: var(--text-normal);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-ui-small);
+  box-sizing: border-box;
 }
 
-.dashboard-folder-template-suggestion:hover,
-.dashboard-folder-template-suggestion:focus {
-  background: var(--background-modifier-hover);
+.dashboard-folder-template-path-input:focus {
+  border-color: var(--interactive-accent);
+  outline: none;
 }
 
 .dashboard-folder-template-arrow {
@@ -148,7 +83,16 @@
 }
 
 .dashboard-folder-template-add {
-  margin-top: 4px;
+  margin-top: 2px;
+}
+
+.dashboard-folder-template-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
 }
 
 @media (max-width: 600px) {
@@ -160,10 +104,5 @@
   .dashboard-folder-template-rule-row .dashboard-folder-template-path-field {
     flex: 1 1 calc(50% - 24px);
     width: auto;
-  }
-
-  .dashboard-folder-template-rule-summary {
-    grid-template-columns: 1fr;
-    gap: 1px;
   }
 }

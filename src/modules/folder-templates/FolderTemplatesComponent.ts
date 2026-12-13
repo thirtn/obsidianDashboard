@@ -1,15 +1,26 @@
-import { App } from "obsidian";
+import { App, Notice, TFolder } from "obsidian";
 import { BaseComponent } from "../../shared/BaseComponent";
 import { DashboardSettings } from "../../types";
-import { FolderTemplatesConfigModal } from "./FolderTemplatesConfigModal";
+import type { FolderTemplateRule } from "./types";
+import { normalizeVaultPath } from "./rules";
 
 export class FolderTemplatesComponent extends BaseComponent {
+  private folders: string[];
+  private templates: string[];
+
   constructor(
     app: App,
     settings: DashboardSettings,
     private onSettingsChange: (settings: DashboardSettings) => Promise<void>
   ) {
     super(app, settings);
+    this.folders = app.vault.getAllLoadedFiles()
+      .filter((file): file is TFolder => file instanceof TFolder && !!file.path)
+      .map((folder) => folder.path)
+      .sort((a, b) => a.localeCompare(b));
+    this.templates = app.vault.getMarkdownFiles()
+      .map((file) => file.path.replace(/\.md$/i, ""))
+      .sort((a, b) => a.localeCompare(b));
   }
 
   get id(): string { return "folder-templates"; }
@@ -25,43 +36,163 @@ export class FolderTemplatesComponent extends BaseComponent {
       cls: "dashboard-module-badge",
     });
 
-    const configBtn = header.createEl("button", {
-      cls: "dashboard-icon-btn",
-      title: "文件夹模板配置",
-    });
-    configBtn.style.marginLeft = "auto";
-    configBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
-    configBtn.addEventListener("click", () => {
-      new FolderTemplatesConfigModal(this.app, this.settings, async (settings) => {
-        await this.onSettingsChange(settings);
-      }).open();
-    });
+    this.renderEditor(mod.createDiv("dashboard-module-body"));
+  }
 
-    const body = mod.createDiv("dashboard-module-body");
-    const summary = body.createDiv("dashboard-folder-template-summary");
-    summary.createEl("span", { text: "全局默认" });
-    summary.createEl("strong", {
-      text: this.settings.folderTemplateDefaultPath || "未设置",
-    });
+  private renderEditor(body: HTMLElement): void {
+    body.empty();
+    body.classList.add("dashboard-folder-template-editor");
+    const draft = {
+      enabled: this.settings.folderTemplatesEnabled,
+      defaultPath: this.settings.folderTemplateDefaultPath,
+      rules: (this.settings.folderTemplateRules ?? []).map((rule) => ({ ...rule })),
+    };
 
-    const rules = this.settings.folderTemplateRules ?? [];
-    if (rules.length === 0) {
-      body.createDiv({ text: "暂无文件夹规则", cls: "dashboard-empty" });
-    } else {
-      const list = body.createDiv("dashboard-folder-template-rule-list");
-      for (const rule of rules) {
-        const row = list.createDiv("dashboard-folder-template-rule-summary");
-        row.createEl("span", { text: rule.folder });
-        row.createEl("span", {
-          text: rule.templatePath ? `→ ${rule.templatePath}` : "→ 不套模板",
-          cls: rule.templatePath ? "" : "dashboard-folder-template-skip",
-        });
+    const enabledRow = body.createDiv("dashboard-folder-template-toggle-row");
+    const enabledId = `dashboard-folder-template-enabled-${Math.random().toString(36).slice(2)}`;
+    const enabled = enabledRow.createEl("input", { type: "checkbox" }) as HTMLInputElement;
+    enabled.id = enabledId;
+    enabled.checked = draft.enabled;
+    enabled.addEventListener("change", () => {
+      draft.enabled = enabled.checked;
+    });
+    const enabledLabel = enabledRow.createEl("label", { text: "启用文件夹模板" });
+    enabledLabel.htmlFor = enabledId;
+
+    const defaultField = body.createDiv("dashboard-field");
+    defaultField.createEl("label", { text: "全局默认模板" });
+    this.createPathInput(
+      defaultField,
+      this.templates,
+      draft.defaultPath,
+      "输入模板路径，如 raw/templates/新建文件模版",
+      (value) => {
+        draft.defaultPath = value;
       }
-    }
+    );
+    defaultField.createDiv({
+      text: "输入时显示匹配的 Vault 模板；.md 后缀可省略。",
+      cls: "dashboard-field-hint",
+    });
+
+    body.createEl("h3", { text: "文件夹规则" });
+    const rulesEl = body.createDiv("dashboard-folder-template-rules");
+    const renderRules = () => {
+      rulesEl.empty();
+      if (draft.rules.length === 0) {
+        rulesEl.createDiv({
+          text: "暂无文件夹规则，未匹配目录将使用全局默认模板。",
+          cls: "dashboard-empty",
+        });
+        return;
+      }
+
+      draft.rules.forEach((rule, index) => {
+        const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
+        this.createPathInput(row, this.folders, rule.folder, "输入文件夹", (value) => {
+          rule.folder = value;
+        });
+        row.createEl("span", { text: "→", cls: "dashboard-folder-template-arrow" });
+        this.createPathInput(
+          row,
+          this.templates,
+          rule.templatePath,
+          "输入模板路径，留空则不套模板",
+          (value) => {
+            rule.templatePath = value;
+          }
+        );
+
+        const removeBtn = row.createEl("button", {
+          text: "×",
+          cls: "dashboard-folder-template-remove",
+          attr: { "aria-label": "删除规则", title: "删除规则" },
+        });
+        removeBtn.addEventListener("click", () => {
+          draft.rules.splice(index, 1);
+          renderRules();
+        });
+      });
+    };
+    renderRules();
+
+    const addBtn = body.createEl("button", {
+      text: "+ 添加文件夹规则",
+      cls: "dashboard-folder-template-add",
+    });
+    addBtn.addEventListener("click", () => {
+      draft.rules.push({ folder: "", templatePath: "" });
+      renderRules();
+    });
 
     body.createDiv({
       text: "只处理新创建的空 Markdown 文件；报表目录自动跳过。",
       cls: "dashboard-field-hint",
     });
+
+    const actions = body.createDiv("dashboard-folder-template-actions");
+    const cancelBtn = actions.createEl("button", { text: "取消" });
+    cancelBtn.addEventListener("click", () => this.renderEditor(body));
+    const saveBtn = actions.createEl("button", { text: "确认修改", cls: "mod-cta" });
+    saveBtn.addEventListener("click", async () => {
+      await this.saveDraft(draft);
+    });
+  }
+
+  private createPathInput(
+    parent: HTMLElement,
+    values: string[],
+    value: string,
+    placeholder: string,
+    onChange: (value: string) => void
+  ): HTMLInputElement {
+    const wrap = parent.createDiv("dashboard-folder-template-path-field");
+    const listId = `dashboard-folder-template-list-${Math.random().toString(36).slice(2)}`;
+    const input = wrap.createEl("input", {
+      type: "text",
+      value,
+      placeholder,
+      cls: "dashboard-folder-template-path-input",
+      attr: { list: listId, autocomplete: "off" },
+    }) as HTMLInputElement;
+    input.value = value;
+
+    const list = wrap.createEl("datalist") as HTMLDataListElement;
+    list.id = listId;
+    for (const item of values) list.createEl("option", { value: item });
+
+    input.addEventListener("input", () => onChange(input.value));
+    return input;
+  }
+
+  private async saveDraft(draft: {
+    enabled: boolean;
+    defaultPath: string;
+    rules: FolderTemplateRule[];
+  }): Promise<void> {
+    const rulesByFolder = new Map<string, string>();
+    for (const rule of draft.rules) {
+      const folder = normalizeVaultPath(rule.folder);
+      if (folder) rulesByFolder.set(folder, normalizeVaultPath(rule.templatePath));
+    }
+    const rules = [...rulesByFolder].map(([folder, templatePath]) => ({ folder, templatePath }));
+    const defaultPath = normalizeVaultPath(draft.defaultPath);
+
+    if (draft.enabled && !defaultPath && !rules.some((rule) => rule.templatePath)) {
+      new Notice("请填写全局默认模板，或至少配置一条模板规则");
+      return;
+    }
+
+    try {
+      await this.onSettingsChange({
+        ...this.settings,
+        folderTemplatesEnabled: draft.enabled,
+        folderTemplateDefaultPath: defaultPath,
+        folderTemplateRules: rules,
+      });
+      new Notice("文件夹模板配置已保存");
+    } catch (error) {
+      new Notice(`保存失败: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 }

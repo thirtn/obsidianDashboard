@@ -5414,7 +5414,7 @@ var LargeFilesComponent = class extends BaseComponent {
   }
 };
 
-// src/modules/folder-templates/FolderTemplatesConfigModal.ts
+// src/modules/folder-templates/FolderTemplatesComponent.ts
 var import_obsidian26 = require("obsidian");
 
 // src/modules/folder-templates/rules.ts
@@ -5451,192 +5451,18 @@ function renderFolderTemplate(content, title, date = /* @__PURE__ */ new Date())
   );
 }
 
-// src/modules/folder-templates/FolderTemplatesConfigModal.ts
-var FolderTemplatesConfigModal = class extends import_obsidian26.Modal {
-  constructor(app, settings, onSave) {
-    var _a;
-    super(app);
-    this.onSave = onSave;
-    this.rulesEl = null;
-    this.settings = { ...settings };
-    this.draftEnabled = settings.folderTemplatesEnabled;
-    this.draftDefaultPath = settings.folderTemplateDefaultPath;
-    this.draftRules = ((_a = settings.folderTemplateRules) != null ? _a : []).map((rule) => ({ ...rule }));
-    this.folders = app.vault.getAllLoadedFiles().filter((file) => file instanceof import_obsidian26.TFolder && !!file.path).map((folder) => folder.path).sort((a, b) => a.localeCompare(b));
-    this.templates = app.vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, "")).sort((a, b) => a.localeCompare(b));
-  }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.empty();
-    this.modalEl.addClass("dashboard-folder-template-modal");
-    contentEl.addClass("dashboard-modal");
-    contentEl.createEl("h2", { text: "\u6587\u4EF6\u5939\u6A21\u677F\u914D\u7F6E" });
-    contentEl.createEl("p", {
-      text: "\u4EC5\u5BF9\u65B0\u5EFA\u540E\u5185\u5BB9\u4E3A\u7A7A\u7684 Markdown \u6587\u4EF6\u5957\u7528\u6A21\u677F\u3002\u6587\u4EF6\u5939\u89C4\u5219\u4F18\u5148\u4E8E\u5168\u5C40\u9ED8\u8BA4\uFF1B\u89C4\u5219\u6A21\u677F\u7559\u7A7A\u8868\u793A\u8DF3\u8FC7\u8BE5\u76EE\u5F55\u3002\u62A5\u8868\u76EE\u5F55\u59CB\u7EC8\u4E0D\u5904\u7406\u3002",
-      cls: "dashboard-modal-desc"
-    });
-    const enabledRow = contentEl.createDiv("dashboard-folder-template-toggle-row");
-    const enabled = enabledRow.createEl("input", { type: "checkbox" });
-    enabled.id = "dashboard-folder-template-enabled";
-    enabled.checked = this.draftEnabled;
-    enabled.addEventListener("change", () => {
-      this.draftEnabled = enabled.checked;
-    });
-    const enabledLabel = enabledRow.createEl("label", { text: "\u542F\u7528\u6587\u4EF6\u5939\u6A21\u677F" });
-    enabledLabel.htmlFor = enabled.id;
-    const defaultField = contentEl.createDiv("dashboard-field");
-    defaultField.createEl("label", { text: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F" });
-    this.createPathInput(defaultField, this.templates, this.draftDefaultPath, "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u5982 templates/note", (value) => {
-      this.draftDefaultPath = value;
-    });
-    defaultField.createDiv({
-      text: "\u8F93\u5165\u65F6\u663E\u793A\u5339\u914D\u7684 Vault \u6A21\u677F\u6587\u4EF6\uFF1B.md \u540E\u7F00\u53EF\u7701\u7565\u3002",
-      cls: "dashboard-field-hint"
-    });
-    contentEl.createEl("h3", { text: "\u6587\u4EF6\u5939\u89C4\u5219" });
-    this.rulesEl = contentEl.createDiv("dashboard-folder-template-rules");
-    this.renderRules();
-    const addBtn = contentEl.createEl("button", {
-      text: "+ \u6DFB\u52A0\u6587\u4EF6\u5939\u89C4\u5219",
-      cls: "dashboard-folder-template-add"
-    });
-    addBtn.addEventListener("click", () => {
-      this.draftRules.push({ folder: "", templatePath: "" });
-      this.renderRules();
-    });
-    new import_obsidian26.Setting(contentEl).setName("\u4FEE\u6539\u540E\u786E\u8BA4").setDesc("\u542F\u7528\u3001\u5173\u95ED\u6216\u4FEE\u6539\u89C4\u5219\u540E\uFF0C\u70B9\u51FB\u786E\u8BA4\u4FEE\u6539\u624D\u4F1A\u4FDD\u5B58\u751F\u6548\u3002").addButton(
-      (button) => button.setButtonText("\u53D6\u6D88").onClick(() => this.close())
-    ).addButton(
-      (button) => button.setButtonText("\u786E\u8BA4\u4FEE\u6539").setCta().onClick(async () => {
-        await this.save();
-      })
-    );
-  }
-  renderRules() {
-    if (!this.rulesEl)
-      return;
-    this.rulesEl.empty();
-    if (this.draftRules.length === 0) {
-      this.rulesEl.createDiv({
-        text: "\u6682\u65E0\u6587\u4EF6\u5939\u89C4\u5219\uFF0C\u672A\u5339\u914D\u76EE\u5F55\u5C06\u4F7F\u7528\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F\u3002",
-        cls: "dashboard-empty"
-      });
-      return;
-    }
-    this.draftRules.forEach((rule, index) => {
-      const row = this.rulesEl.createDiv("dashboard-folder-template-rule-row");
-      this.createPathInput(row, this.folders, rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
-        this.draftRules[index].folder = value;
-      });
-      row.createEl("span", { text: "\u2192", cls: "dashboard-folder-template-arrow" });
-      this.createPathInput(
-        row,
-        this.templates,
-        rule.templatePath,
-        "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u7559\u7A7A\u5219\u4E0D\u5957\u6A21\u677F",
-        (value) => {
-          this.draftRules[index].templatePath = value;
-        }
-      );
-      const removeBtn = row.createEl("button", {
-        text: "\xD7",
-        cls: "dashboard-folder-template-remove",
-        attr: { "aria-label": "\u5220\u9664\u89C4\u5219", title: "\u5220\u9664\u89C4\u5219" }
-      });
-      removeBtn.addEventListener("click", () => {
-        this.draftRules.splice(index, 1);
-        this.renderRules();
-      });
-    });
-  }
-  createPathInput(parent, values, value, placeholder, onChange) {
-    const wrap = parent.createDiv("dashboard-folder-template-path-field");
-    const input = wrap.createEl("input", {
-      type: "text",
-      value,
-      placeholder,
-      cls: "dashboard-folder-template-path-input",
-      attr: { autocomplete: "off", "aria-autocomplete": "list" }
-    });
-    input.value = value;
-    const showSuggestions = () => {
-      var _a;
-      (_a = wrap.querySelector(".dashboard-folder-template-suggestions")) == null ? void 0 : _a.remove();
-      const query = normalizeVaultPath(input.value).toLowerCase();
-      const matches = values.filter((item) => !query || item.toLowerCase().includes(query)).sort((a, b) => {
-        const aStarts = a.toLowerCase().startsWith(query) ? 0 : 1;
-        const bStarts = b.toLowerCase().startsWith(query) ? 0 : 1;
-        return aStarts - bStarts || a.localeCompare(b);
-      }).slice(0, 10);
-      if (matches.length === 0)
-        return;
-      const suggestions = wrap.createDiv("dashboard-folder-template-suggestions");
-      suggestions.setAttribute("role", "listbox");
-      for (const match of matches) {
-        const option = suggestions.createEl("button", {
-          type: "button",
-          text: match,
-          cls: "dashboard-folder-template-suggestion"
-        });
-        option.setAttribute("role", "option");
-        option.addEventListener("mousedown", (event) => event.preventDefault());
-        option.addEventListener("click", () => {
-          input.value = match;
-          onChange(match);
-          suggestions.remove();
-        });
-      }
-    };
-    input.addEventListener("input", () => {
-      onChange(input.value);
-      showSuggestions();
-    });
-    input.addEventListener("focus", showSuggestions);
-    input.addEventListener("blur", () => {
-      setTimeout(() => {
-        var _a;
-        return (_a = wrap.querySelector(".dashboard-folder-template-suggestions")) == null ? void 0 : _a.remove();
-      }, 120);
-    });
-    return input;
-  }
-  async save() {
-    this.draftRules = this.draftRules.map((rule) => ({
-      folder: normalizeVaultPath(rule.folder),
-      templatePath: normalizeVaultPath(rule.templatePath)
-    })).filter((rule) => rule.folder);
-    const unique = /* @__PURE__ */ new Map();
-    for (const rule of this.draftRules)
-      unique.set(rule.folder, rule.templatePath);
-    this.draftRules = [...unique].map(([folder, templatePath]) => ({ folder, templatePath }));
-    const defaultPath = normalizeVaultPath(this.draftDefaultPath);
-    if (this.draftEnabled && !defaultPath && !this.draftRules.some((rule) => rule.templatePath)) {
-      new import_obsidian26.Notice("\u8BF7\u586B\u5199\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F\uFF0C\u6216\u81F3\u5C11\u914D\u7F6E\u4E00\u6761\u6A21\u677F\u89C4\u5219");
-      return;
-    }
-    this.settings.folderTemplatesEnabled = this.draftEnabled;
-    this.settings.folderTemplateDefaultPath = defaultPath;
-    this.settings.folderTemplateRules = this.draftRules;
-    await this.onSave(this.settings);
-    this.close();
-    new import_obsidian26.Notice("\u6587\u4EF6\u5939\u6A21\u677F\u914D\u7F6E\u5DF2\u4FDD\u5B58");
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
-
 // src/modules/folder-templates/FolderTemplatesComponent.ts
 var FolderTemplatesComponent = class extends BaseComponent {
   constructor(app, settings, onSettingsChange) {
     super(app, settings);
     this.onSettingsChange = onSettingsChange;
+    this.folders = app.vault.getAllLoadedFiles().filter((file) => file instanceof import_obsidian26.TFolder && !!file.path).map((folder) => folder.path).sort((a, b) => a.localeCompare(b));
+    this.templates = app.vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, "")).sort((a, b) => a.localeCompare(b));
   }
   get id() {
     return "folder-templates";
   }
   async render(container) {
-    var _a;
     const mod = container.createDiv("dashboard-module");
     const header = mod.createDiv("dashboard-module-header");
     const titleWrap = header.createDiv("dashboard-module-title-wrap");
@@ -5646,41 +5472,142 @@ var FolderTemplatesComponent = class extends BaseComponent {
       text: this.settings.folderTemplatesEnabled ? "\u5DF2\u542F\u7528" : "\u672A\u542F\u7528",
       cls: "dashboard-module-badge"
     });
-    const configBtn = header.createEl("button", {
-      cls: "dashboard-icon-btn",
-      title: "\u6587\u4EF6\u5939\u6A21\u677F\u914D\u7F6E"
+    this.renderEditor(mod.createDiv("dashboard-module-body"));
+  }
+  renderEditor(body) {
+    var _a;
+    body.empty();
+    body.classList.add("dashboard-folder-template-editor");
+    const draft = {
+      enabled: this.settings.folderTemplatesEnabled,
+      defaultPath: this.settings.folderTemplateDefaultPath,
+      rules: ((_a = this.settings.folderTemplateRules) != null ? _a : []).map((rule) => ({ ...rule }))
+    };
+    const enabledRow = body.createDiv("dashboard-folder-template-toggle-row");
+    const enabledId = `dashboard-folder-template-enabled-${Math.random().toString(36).slice(2)}`;
+    const enabled = enabledRow.createEl("input", { type: "checkbox" });
+    enabled.id = enabledId;
+    enabled.checked = draft.enabled;
+    enabled.addEventListener("change", () => {
+      draft.enabled = enabled.checked;
     });
-    configBtn.style.marginLeft = "auto";
-    configBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
-    configBtn.addEventListener("click", () => {
-      new FolderTemplatesConfigModal(this.app, this.settings, async (settings) => {
-        await this.onSettingsChange(settings);
-      }).open();
-    });
-    const body = mod.createDiv("dashboard-module-body");
-    const summary = body.createDiv("dashboard-folder-template-summary");
-    summary.createEl("span", { text: "\u5168\u5C40\u9ED8\u8BA4" });
-    summary.createEl("strong", {
-      text: this.settings.folderTemplateDefaultPath || "\u672A\u8BBE\u7F6E"
-    });
-    const rules = (_a = this.settings.folderTemplateRules) != null ? _a : [];
-    if (rules.length === 0) {
-      body.createDiv({ text: "\u6682\u65E0\u6587\u4EF6\u5939\u89C4\u5219", cls: "dashboard-empty" });
-    } else {
-      const list = body.createDiv("dashboard-folder-template-rule-list");
-      for (const rule of rules) {
-        const row = list.createDiv("dashboard-folder-template-rule-summary");
-        row.createEl("span", { text: rule.folder });
-        row.createEl("span", {
-          text: rule.templatePath ? `\u2192 ${rule.templatePath}` : "\u2192 \u4E0D\u5957\u6A21\u677F",
-          cls: rule.templatePath ? "" : "dashboard-folder-template-skip"
-        });
+    const enabledLabel = enabledRow.createEl("label", { text: "\u542F\u7528\u6587\u4EF6\u5939\u6A21\u677F" });
+    enabledLabel.htmlFor = enabledId;
+    const defaultField = body.createDiv("dashboard-field");
+    defaultField.createEl("label", { text: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F" });
+    this.createPathInput(
+      defaultField,
+      this.templates,
+      draft.defaultPath,
+      "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u5982 raw/templates/\u65B0\u5EFA\u6587\u4EF6\u6A21\u7248",
+      (value) => {
+        draft.defaultPath = value;
       }
-    }
+    );
+    defaultField.createDiv({
+      text: "\u8F93\u5165\u65F6\u663E\u793A\u5339\u914D\u7684 Vault \u6A21\u677F\uFF1B.md \u540E\u7F00\u53EF\u7701\u7565\u3002",
+      cls: "dashboard-field-hint"
+    });
+    body.createEl("h3", { text: "\u6587\u4EF6\u5939\u89C4\u5219" });
+    const rulesEl = body.createDiv("dashboard-folder-template-rules");
+    const renderRules = () => {
+      rulesEl.empty();
+      if (draft.rules.length === 0) {
+        rulesEl.createDiv({
+          text: "\u6682\u65E0\u6587\u4EF6\u5939\u89C4\u5219\uFF0C\u672A\u5339\u914D\u76EE\u5F55\u5C06\u4F7F\u7528\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F\u3002",
+          cls: "dashboard-empty"
+        });
+        return;
+      }
+      draft.rules.forEach((rule, index) => {
+        const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
+        this.createPathInput(row, this.folders, rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
+          rule.folder = value;
+        });
+        row.createEl("span", { text: "\u2192", cls: "dashboard-folder-template-arrow" });
+        this.createPathInput(
+          row,
+          this.templates,
+          rule.templatePath,
+          "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u7559\u7A7A\u5219\u4E0D\u5957\u6A21\u677F",
+          (value) => {
+            rule.templatePath = value;
+          }
+        );
+        const removeBtn = row.createEl("button", {
+          text: "\xD7",
+          cls: "dashboard-folder-template-remove",
+          attr: { "aria-label": "\u5220\u9664\u89C4\u5219", title: "\u5220\u9664\u89C4\u5219" }
+        });
+        removeBtn.addEventListener("click", () => {
+          draft.rules.splice(index, 1);
+          renderRules();
+        });
+      });
+    };
+    renderRules();
+    const addBtn = body.createEl("button", {
+      text: "+ \u6DFB\u52A0\u6587\u4EF6\u5939\u89C4\u5219",
+      cls: "dashboard-folder-template-add"
+    });
+    addBtn.addEventListener("click", () => {
+      draft.rules.push({ folder: "", templatePath: "" });
+      renderRules();
+    });
     body.createDiv({
       text: "\u53EA\u5904\u7406\u65B0\u521B\u5EFA\u7684\u7A7A Markdown \u6587\u4EF6\uFF1B\u62A5\u8868\u76EE\u5F55\u81EA\u52A8\u8DF3\u8FC7\u3002",
       cls: "dashboard-field-hint"
     });
+    const actions = body.createDiv("dashboard-folder-template-actions");
+    const cancelBtn = actions.createEl("button", { text: "\u53D6\u6D88" });
+    cancelBtn.addEventListener("click", () => this.renderEditor(body));
+    const saveBtn = actions.createEl("button", { text: "\u786E\u8BA4\u4FEE\u6539", cls: "mod-cta" });
+    saveBtn.addEventListener("click", async () => {
+      await this.saveDraft(draft);
+    });
+  }
+  createPathInput(parent, values, value, placeholder, onChange) {
+    const wrap = parent.createDiv("dashboard-folder-template-path-field");
+    const listId = `dashboard-folder-template-list-${Math.random().toString(36).slice(2)}`;
+    const input = wrap.createEl("input", {
+      type: "text",
+      value,
+      placeholder,
+      cls: "dashboard-folder-template-path-input",
+      attr: { list: listId, autocomplete: "off" }
+    });
+    input.value = value;
+    const list = wrap.createEl("datalist");
+    list.id = listId;
+    for (const item of values)
+      list.createEl("option", { value: item });
+    input.addEventListener("input", () => onChange(input.value));
+    return input;
+  }
+  async saveDraft(draft) {
+    const rulesByFolder = /* @__PURE__ */ new Map();
+    for (const rule of draft.rules) {
+      const folder = normalizeVaultPath(rule.folder);
+      if (folder)
+        rulesByFolder.set(folder, normalizeVaultPath(rule.templatePath));
+    }
+    const rules = [...rulesByFolder].map(([folder, templatePath]) => ({ folder, templatePath }));
+    const defaultPath = normalizeVaultPath(draft.defaultPath);
+    if (draft.enabled && !defaultPath && !rules.some((rule) => rule.templatePath)) {
+      new import_obsidian26.Notice("\u8BF7\u586B\u5199\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F\uFF0C\u6216\u81F3\u5C11\u914D\u7F6E\u4E00\u6761\u6A21\u677F\u89C4\u5219");
+      return;
+    }
+    try {
+      await this.onSettingsChange({
+        ...this.settings,
+        folderTemplatesEnabled: draft.enabled,
+        folderTemplateDefaultPath: defaultPath,
+        folderTemplateRules: rules
+      });
+      new import_obsidian26.Notice("\u6587\u4EF6\u5939\u6A21\u677F\u914D\u7F6E\u5DF2\u4FDD\u5B58");
+    } catch (error) {
+      new import_obsidian26.Notice(`\u4FDD\u5B58\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 };
 
