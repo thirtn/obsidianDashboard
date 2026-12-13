@@ -28,10 +28,23 @@
 
 .dashboard-folder-template-rule-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   width: 100%;
   min-width: 0;
+}
+
+.dashboard-folder-template-rule-field {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dashboard-folder-template-rule-field > label {
+  font-size: 10px;
+  color: var(--text-muted);
 }
 
 .dashboard-folder-template-path-field {
@@ -39,9 +52,8 @@
   min-width: 0;
 }
 
-.dashboard-folder-template-rule-row .dashboard-folder-template-path-field {
-  flex: 1 1 0;
-  width: 0;
+.dashboard-folder-template-rule-field .dashboard-folder-template-path-field {
+  width: 100%;
 }
 
 .dashboard-folder-template-path-input {
@@ -112,8 +124,12 @@
     background: var(--background-primary);
   }
 
-  .dashboard-folder-template-rule-row .dashboard-folder-template-path-field {
+  .dashboard-folder-template-rule-field {
     width: 100%;
+  }
+
+  .dashboard-folder-template-rule-field > label {
+    font-size: 12px;
   }
 
   .dashboard-folder-template-path-input {

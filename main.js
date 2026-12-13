@@ -5548,12 +5548,16 @@ var FolderTemplatesComponent = class extends BaseComponent {
       }
       draft.rules.forEach((rule, index) => {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
-        this.createPathInput(row, this.folders, rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
+        const folderField = row.createDiv("dashboard-folder-template-rule-field");
+        folderField.createEl("label", { text: "\u76EE\u6807\u6587\u4EF6\u5939" });
+        this.createPathInput(folderField, this.folders, rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "\u2192", cls: "dashboard-folder-template-arrow" });
+        const templateField = row.createDiv("dashboard-folder-template-rule-field");
+        templateField.createEl("label", { text: "\u6A21\u677F\u6587\u4EF6" });
         this.createPathInput(
-          row,
+          templateField,
           this.templates,
           rule.templatePath,
           "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u7559\u7A7A\u5219\u4E0D\u5957\u6A21\u677F",
@@ -5610,6 +5614,8 @@ var FolderTemplatesComponent = class extends BaseComponent {
       input.value = item;
       onChange(item);
     });
+    input.addEventListener("focus", () => suggest.open());
+    input.addEventListener("click", () => suggest.open());
     return input;
   }
   async saveDraft(draft) {

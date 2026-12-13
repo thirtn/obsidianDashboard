@@ -90,12 +90,16 @@ export class FolderTemplatesComponent extends BaseComponent {
 
       draft.rules.forEach((rule, index) => {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
-        this.createPathInput(row, this.folders, rule.folder, "输入文件夹", (value) => {
+        const folderField = row.createDiv("dashboard-folder-template-rule-field");
+        folderField.createEl("label", { text: "目标文件夹" });
+        this.createPathInput(folderField, this.folders, rule.folder, "输入文件夹", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "→", cls: "dashboard-folder-template-arrow" });
+        const templateField = row.createDiv("dashboard-folder-template-rule-field");
+        templateField.createEl("label", { text: "模板文件" });
         this.createPathInput(
-          row,
+          templateField,
           this.templates,
           rule.templatePath,
           "输入模板路径，留空则不套模板",
@@ -162,6 +166,8 @@ export class FolderTemplatesComponent extends BaseComponent {
       input.value = item;
       onChange(item);
     });
+    input.addEventListener("focus", () => suggest.open());
+    input.addEventListener("click", () => suggest.open());
     return input;
   }
 
