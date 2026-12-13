@@ -50,7 +50,10 @@ export class FolderTemplatesComponent extends BaseComponent {
 
     const enabledRow = body.createDiv("dashboard-folder-template-toggle-row");
     const enabledId = `dashboard-folder-template-enabled-${Math.random().toString(36).slice(2)}`;
-    const enabled = enabledRow.createEl("input", { type: "checkbox" }) as HTMLInputElement;
+    const enabled = enabledRow.createEl("input", {
+      type: "checkbox",
+      cls: "dashboard-folder-template-checkbox",
+    }) as HTMLInputElement;
     enabled.id = enabledId;
     enabled.checked = draft.enabled;
     enabled.addEventListener("change", () => {

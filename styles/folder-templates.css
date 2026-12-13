@@ -118,13 +118,38 @@
     gap: 5px;
   }
 
-  .dashboard-folder-template-toggle-row input[type="checkbox"] {
+  .dashboard-folder-template-toggle-row input.dashboard-folder-template-checkbox {
+    position: relative;
+    -webkit-appearance: none;
+    appearance: none;
     width: 11px;
     height: 11px;
     min-width: 11px;
     flex: 0 0 11px;
     margin: 0;
+    padding: 0;
+    border: 1px solid var(--background-modifier-border);
     border-radius: 3px;
+    background: var(--background-primary);
+    box-shadow: none;
+  }
+
+  .dashboard-folder-template-toggle-row input.dashboard-folder-template-checkbox:checked {
+    border-color: var(--interactive-accent);
+    background: var(--interactive-accent);
+  }
+
+  .dashboard-folder-template-toggle-row input.dashboard-folder-template-checkbox:checked::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 1px;
+    width: 3px;
+    height: 6px;
+    border: solid white;
+    border-width: 0 1.5px 1.5px 0;
+    box-sizing: border-box;
+    transform: rotate(45deg);
   }
 
   .dashboard-folder-template-rule-row {
@@ -147,10 +172,13 @@
     white-space: nowrap;
   }
 
-  .dashboard-folder-template-path-input {
+  .dashboard-folder-template-editor input.dashboard-folder-template-path-input {
     min-height: 24px;
     padding: 4px 7px;
-    font-size: 9px;
+    font-size: 9px !important;
+    font-family: inherit;
+    line-height: 1.2;
+    -webkit-text-size-adjust: 100%;
   }
 
   .dashboard-folder-template-arrow {
