@@ -5490,6 +5490,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
     enabled.checked = draft.enabled;
     enabled.addEventListener("change", () => {
       draft.enabled = enabled.checked;
+      void this.saveDraft(draft);
     });
     const enabledLabel = enabledRow.createEl("label", { text: "\u542F\u7528\u6587\u4EF6\u5939\u6A21\u677F" });
     enabledLabel.htmlFor = enabledId;
@@ -5542,6 +5543,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
         removeBtn.addEventListener("click", () => {
           draft.rules.splice(index, 1);
           renderRules();
+          void this.saveDraft(draft);
         });
       });
     };
@@ -5558,12 +5560,12 @@ var FolderTemplatesComponent = class extends BaseComponent {
       text: "\u53EA\u5904\u7406\u65B0\u521B\u5EFA\u7684\u7A7A Markdown \u6587\u4EF6\uFF1B\u62A5\u8868\u76EE\u5F55\u81EA\u52A8\u8DF3\u8FC7\u3002",
       cls: "dashboard-field-hint"
     });
-    const actions = body.createDiv("dashboard-folder-template-actions");
-    const cancelBtn = actions.createEl("button", { text: "\u53D6\u6D88" });
-    cancelBtn.addEventListener("click", () => this.renderEditor(body));
-    const saveBtn = actions.createEl("button", { text: "\u786E\u8BA4\u4FEE\u6539", cls: "mod-cta" });
-    saveBtn.addEventListener("click", async () => {
-      await this.saveDraft(draft);
+    body.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (!body.isConnected || body.contains(document.activeElement))
+          return;
+        void this.saveDraft(draft);
+      }, 0);
     });
   }
   createPathInput(parent, values, value, placeholder, onChange) {
@@ -5604,7 +5606,6 @@ var FolderTemplatesComponent = class extends BaseComponent {
         folderTemplateDefaultPath: defaultPath,
         folderTemplateRules: rules
       });
-      new import_obsidian26.Notice("\u6587\u4EF6\u5939\u6A21\u677F\u914D\u7F6E\u5DF2\u4FDD\u5B58");
     } catch (error) {
       new import_obsidian26.Notice(`\u4FDD\u5B58\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -55,6 +55,7 @@ export class FolderTemplatesComponent extends BaseComponent {
     enabled.checked = draft.enabled;
     enabled.addEventListener("change", () => {
       draft.enabled = enabled.checked;
+      void this.saveDraft(draft);
     });
     const enabledLabel = enabledRow.createEl("label", { text: "启用文件夹模板" });
     enabledLabel.htmlFor = enabledId;
@@ -111,6 +112,7 @@ export class FolderTemplatesComponent extends BaseComponent {
         removeBtn.addEventListener("click", () => {
           draft.rules.splice(index, 1);
           renderRules();
+          void this.saveDraft(draft);
         });
       });
     };
@@ -129,13 +131,11 @@ export class FolderTemplatesComponent extends BaseComponent {
       text: "只处理新创建的空 Markdown 文件；报表目录自动跳过。",
       cls: "dashboard-field-hint",
     });
-
-    const actions = body.createDiv("dashboard-folder-template-actions");
-    const cancelBtn = actions.createEl("button", { text: "取消" });
-    cancelBtn.addEventListener("click", () => this.renderEditor(body));
-    const saveBtn = actions.createEl("button", { text: "确认修改", cls: "mod-cta" });
-    saveBtn.addEventListener("click", async () => {
-      await this.saveDraft(draft);
+    body.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (!body.isConnected || body.contains(document.activeElement)) return;
+        void this.saveDraft(draft);
+      }, 0);
     });
   }
 
@@ -190,7 +190,6 @@ export class FolderTemplatesComponent extends BaseComponent {
         folderTemplateDefaultPath: defaultPath,
         folderTemplateRules: rules,
       });
-      new Notice("文件夹模板配置已保存");
     } catch (error) {
       new Notice(`保存失败: ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -86,15 +86,6 @@
   margin-top: 2px;
 }
 
-.dashboard-folder-template-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--background-modifier-border);
-}
-
 @media (max-width: 600px) {
   .dashboard-folder-template-rule-row {
     align-items: stretch;
