@@ -99,7 +99,7 @@ export class ReportConfigModal extends Modal {
 
     this.createDirectorySelect(panel, cfg);
     this.createFormatField(panel, cfg, type);
-    this.createTemplateSelect(panel, cfg);
+    this.createTemplateField(panel, cfg);
   }
 
   private createToggle(parent: HTMLElement, label: string, value: boolean, onChange: (v: boolean) => void) {
@@ -179,24 +179,27 @@ export class ReportConfigModal extends Modal {
     return result;
   }
 
-  private createTemplateSelect(parent: HTMLElement, cfg: { templatePath: string }) {
+  private createTemplateField(parent: HTMLElement, cfg: { templatePath: string }) {
     const row = parent.createDiv("dashboard-field");
     row.createEl("label", { text: "模板文件" });
 
     const wrap = row.createDiv("dashboard-select-wrap");
-    const select = wrap.createEl("select") as HTMLSelectElement;
-
-    // "No template" option
-    const noneOpt = select.createEl("option", { value: "", text: "（不使用模板）" });
-    if (!cfg.templatePath) noneOpt.selected = true;
-
-    for (const f of this.mdFiles) {
-      const opt = select.createEl("option", { value: f.path, text: f.path });
-      if (f.path === cfg.templatePath) opt.selected = true;
+    const listId = `dashboard-report-template-${Math.random().toString(36).slice(2)}`;
+    const input = wrap.createEl("input", {
+      type: "text",
+      value: cfg.templatePath,
+      placeholder: "输入模板路径，或从匹配项选择；留空则不使用模板",
+      attr: { list: listId, autocomplete: "off" },
+    }) as HTMLInputElement;
+    input.value = cfg.templatePath;
+    const list = wrap.createEl("datalist") as HTMLDataListElement;
+    list.id = listId;
+    for (const file of this.mdFiles) {
+      list.createEl("option", { value: file.path });
     }
 
-    select.addEventListener("change", () => {
-      cfg.templatePath = select.value;
+    input.addEventListener("input", () => {
+      cfg.templatePath = input.value.trim();
     });
   }
 

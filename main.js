@@ -2966,7 +2966,7 @@ var ReportConfigModal = class extends import_obsidian13.Modal {
     this.createToggle(panel, "\u65B0\u5EFA\u65F6\u5F39\u7A97\u786E\u8BA4", cfg.confirmBeforeCreate, (v) => cfg.confirmBeforeCreate = v);
     this.createDirectorySelect(panel, cfg);
     this.createFormatField(panel, cfg, type);
-    this.createTemplateSelect(panel, cfg);
+    this.createTemplateField(panel, cfg);
   }
   createToggle(parent, label, value, onChange) {
     const row = parent.createDiv("dashboard-field");
@@ -3032,21 +3032,25 @@ var ReportConfigModal = class extends import_obsidian13.Modal {
     result = result.replace(/YYYY/g, y).replace(/YY/g, y.slice(2)).replace(/MM/g, m.padStart(2, "0")).replace(/DD/g, d.padStart(2, "0")).replace(/ww/g, w.padStart(2, "0")).replace(/M/g, m).replace(/D/g, d).replace(/w/g, w).replace(/Q/g, Q);
     return result;
   }
-  createTemplateSelect(parent, cfg) {
+  createTemplateField(parent, cfg) {
     const row = parent.createDiv("dashboard-field");
     row.createEl("label", { text: "\u6A21\u677F\u6587\u4EF6" });
     const wrap = row.createDiv("dashboard-select-wrap");
-    const select = wrap.createEl("select");
-    const noneOpt = select.createEl("option", { value: "", text: "\uFF08\u4E0D\u4F7F\u7528\u6A21\u677F\uFF09" });
-    if (!cfg.templatePath)
-      noneOpt.selected = true;
-    for (const f of this.mdFiles) {
-      const opt = select.createEl("option", { value: f.path, text: f.path });
-      if (f.path === cfg.templatePath)
-        opt.selected = true;
+    const listId = `dashboard-report-template-${Math.random().toString(36).slice(2)}`;
+    const input = wrap.createEl("input", {
+      type: "text",
+      value: cfg.templatePath,
+      placeholder: "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u6216\u4ECE\u5339\u914D\u9879\u9009\u62E9\uFF1B\u7559\u7A7A\u5219\u4E0D\u4F7F\u7528\u6A21\u677F",
+      attr: { list: listId, autocomplete: "off" }
+    });
+    input.value = cfg.templatePath;
+    const list = wrap.createEl("datalist");
+    list.id = listId;
+    for (const file of this.mdFiles) {
+      list.createEl("option", { value: file.path });
     }
-    select.addEventListener("change", () => {
-      cfg.templatePath = select.value;
+    input.addEventListener("input", () => {
+      cfg.templatePath = input.value.trim();
     });
   }
   createTextField(parent, label, value, onChange, placeholder) {
