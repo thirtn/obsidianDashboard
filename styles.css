@@ -1015,12 +1015,25 @@
 
   .dashboard-folder-template-editor .dashboard-field > label,
   .dashboard-folder-template-toggle-row label {
-    font-size: 12px;
+    font-size: 9px;
   }
 
   .dashboard-folder-template-editor h3 {
     margin: 10px 0 6px;
-    font-size: 14px;
+    font-size: 10px;
+  }
+
+  .dashboard-folder-template-toggle-row {
+    gap: 5px;
+  }
+
+  .dashboard-folder-template-toggle-row input[type="checkbox"] {
+    width: 11px;
+    height: 11px;
+    min-width: 11px;
+    flex: 0 0 11px;
+    margin: 0;
+    border-radius: 3px;
   }
 
   .dashboard-folder-template-rule-row {
@@ -1039,35 +1052,36 @@
   }
 
   .dashboard-folder-template-rule-field > label {
-    font-size: 10px;
+    font-size: 7px;
     white-space: nowrap;
   }
 
   .dashboard-folder-template-path-input {
-    min-height: 34px;
-    padding: 6px 7px;
-    font-size: 12px;
+    min-height: 24px;
+    padding: 4px 7px;
+    font-size: 9px;
   }
 
   .dashboard-folder-template-arrow {
     align-self: center;
-    font-size: 12px;
+    font-size: 9px;
   }
 
   .dashboard-folder-template-remove {
     align-self: flex-end;
-    width: 30px;
-    height: 30px;
-    font-size: 15px;
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
   }
 
   .dashboard-folder-template-add {
-    min-height: 34px;
-    font-size: 12px;
+    min-height: 24px;
+    padding: 4px 8px;
+    font-size: 9px;
   }
 
   .dashboard-folder-template-editor .dashboard-field-hint {
-    font-size: 11px;
+    font-size: 8px;
     line-height: 1.35;
   }
 }
