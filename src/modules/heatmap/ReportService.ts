@@ -1,6 +1,7 @@
 import { App, Modal, Notice, TFile } from "obsidian";
 import { DashboardSettings } from "../../types";
 import { ReportType, REPORT_LABELS } from "./types";
+import { renderReportTemplate } from "./reportTemplate";
 
 export interface MissingReport {
   type: ReportType;
@@ -119,7 +120,7 @@ export class ReportService {
       if (cfg.templatePath) {
         const tpl = this.app.vault.getAbstractFileByPath(`${cfg.templatePath}.md`);
         if (tpl instanceof TFile) {
-          content = ReportService.formatMomentDate(date, await this.app.vault.read(tpl));
+          content = renderReportTemplate(await this.app.vault.read(tpl), path, date);
         }
       }
       const segs = path.split("/");

@@ -1411,6 +1411,46 @@ var RemotelySaveService = class {
 
 // src/modules/heatmap/ReportService.ts
 var import_obsidian6 = require("obsidian");
+
+// src/shared/formatDate.ts
+function formatMomentDate(date, format) {
+  const y = String(date.getFullYear());
+  const m = String(date.getMonth() + 1);
+  const d = String(date.getDate());
+  const temp = new Date(date.getTime());
+  temp.setHours(0, 0, 0, 0);
+  temp.setDate(temp.getDate() + 3 - (temp.getDay() + 6) % 7);
+  const week1 = new Date(temp.getFullYear(), 0, 4);
+  const w = String(
+    1 + Math.round(
+      ((temp.getTime() - week1.getTime()) / 864e5 - 3 + (week1.getDay() + 6) % 7) / 7
+    )
+  );
+  const Q = String(Math.floor(date.getMonth() / 3) + 1);
+  let result = format.replace(/\[([^\]]+)\]/g, "$1");
+  result = result.replace(/YYYY/g, y).replace(/YY/g, y.slice(2)).replace(/MM/g, m.padStart(2, "0")).replace(/DD/g, d.padStart(2, "0")).replace(/ww/g, w.padStart(2, "0")).replace(/M/g, m).replace(/D/g, d).replace(/w/g, w).replace(/Q/g, Q);
+  return result;
+}
+
+// src/modules/heatmap/reportTemplate.ts
+function renderReportTemplate(template, reportPath, reportDate, createdAt = /* @__PURE__ */ new Date()) {
+  const title = reportPath.split("/").pop().replace(/\.md$/i, "");
+  let content = template.replace(/\{\{title\}\}/g, title).replace(
+    /\{\{date(?::([^}]+))?\}\}/g,
+    (_match, format) => formatMomentDate(reportDate, format || "YYYY-MM-DD")
+  );
+  content = formatMomentDate(reportDate, content);
+  const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!frontmatter)
+    return content;
+  const createdDate = formatMomentDate(createdAt, "YYYY-MM-DD");
+  const fields = frontmatter[1].replace(/^title:\s*.*$/m, `title: ${JSON.stringify(title)}`).replace(/^created:\s*.*$/m, `created: ${createdDate}`).replace(/^updated:\s*.*$/m, `updated: ${createdDate}`);
+  return content.replace(frontmatter[0], `---
+${fields}
+---`);
+}
+
+// src/modules/heatmap/ReportService.ts
 var ReportService = class _ReportService {
   constructor(app, settings) {
     this.app = app;
@@ -1497,7 +1537,7 @@ var ReportService = class _ReportService {
       if (cfg.templatePath) {
         const tpl = this.app.vault.getAbstractFileByPath(`${cfg.templatePath}.md`);
         if (tpl instanceof import_obsidian6.TFile) {
-          content = _ReportService.formatMomentDate(date, await this.app.vault.read(tpl));
+          content = renderReportTemplate(await this.app.vault.read(tpl), path, date);
         }
       }
       const segs = path.split("/");
@@ -3296,7 +3336,7 @@ var HeatmapComponent = class _HeatmapComponent extends BaseComponent {
       if (cfg.templatePath) {
         const tpl = this.app.vault.getAbstractFileByPath(`${cfg.templatePath}.md`);
         if (tpl instanceof import_obsidian14.TFile)
-          content = _HeatmapComponent.formatMomentDate(date, await this.app.vault.read(tpl));
+          content = renderReportTemplate(await this.app.vault.read(tpl), path, date);
       }
       const segs = path.split("/");
       let acc = "";
@@ -5376,26 +5416,6 @@ var LargeFilesComponent = class extends BaseComponent {
 
 // src/modules/folder-templates/FolderTemplatesConfigModal.ts
 var import_obsidian26 = require("obsidian");
-
-// src/shared/formatDate.ts
-function formatMomentDate(date, format) {
-  const y = String(date.getFullYear());
-  const m = String(date.getMonth() + 1);
-  const d = String(date.getDate());
-  const temp = new Date(date.getTime());
-  temp.setHours(0, 0, 0, 0);
-  temp.setDate(temp.getDate() + 3 - (temp.getDay() + 6) % 7);
-  const week1 = new Date(temp.getFullYear(), 0, 4);
-  const w = String(
-    1 + Math.round(
-      ((temp.getTime() - week1.getTime()) / 864e5 - 3 + (week1.getDay() + 6) % 7) / 7
-    )
-  );
-  const Q = String(Math.floor(date.getMonth() / 3) + 1);
-  let result = format.replace(/\[([^\]]+)\]/g, "$1");
-  result = result.replace(/YYYY/g, y).replace(/YY/g, y.slice(2)).replace(/MM/g, m.padStart(2, "0")).replace(/DD/g, d.padStart(2, "0")).replace(/ww/g, w.padStart(2, "0")).replace(/M/g, m).replace(/D/g, d).replace(/w/g, w).replace(/Q/g, Q);
-  return result;
-}
 
 // src/modules/folder-templates/rules.ts
 function normalizeVaultPath(path) {

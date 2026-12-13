@@ -4,6 +4,7 @@ import { DashboardSettings } from "../../types";
 import { ReportType } from "./types";
 import { HeatmapService } from "./HeatmapService";
 import { ReportConfigModal } from "./ReportConfigModal";
+import { renderReportTemplate } from "./reportTemplate";
 import { fmtDate } from "../../shared/utils";
 
 export class HeatmapComponent extends BaseComponent {
@@ -249,7 +250,7 @@ export class HeatmapComponent extends BaseComponent {
       let content = "";
       if (cfg.templatePath) {
         const tpl = this.app.vault.getAbstractFileByPath(`${cfg.templatePath}.md`);
-        if (tpl instanceof TFile) content = HeatmapComponent.formatMomentDate(date, await this.app.vault.read(tpl));
+        if (tpl instanceof TFile) content = renderReportTemplate(await this.app.vault.read(tpl), path, date);
       }
       const segs = path.split("/");
       let acc = "";
