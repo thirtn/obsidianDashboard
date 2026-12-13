@@ -206,3 +206,36 @@
     line-height: 1.35;
   }
 }
+
+body.is-phone .dashboard-folder-template-editor input.dashboard-folder-template-path-input {
+  height: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  padding: 1px 6px !important;
+  border-width: 1px !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  font-size: 9px !important;
+  line-height: 18px !important;
+}
+
+body.is-phone .dashboard-folder-template-editor button.dashboard-folder-template-add {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 1px 7px !important;
+  border-radius: 4px !important;
+  font-size: 8px !important;
+  line-height: 18px !important;
+}
+
+body.is-phone .dashboard-folder-template-editor .dashboard-folder-template-rule-row {
+  gap: 3px;
+  padding: 4px;
+}
+
+body.is-phone .dashboard-folder-template-editor button.dashboard-folder-template-remove {
+  width: 20px !important;
+  height: 20px !important;
+  padding: 0 !important;
+  font-size: 10px !important;
+}
