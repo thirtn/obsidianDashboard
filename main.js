@@ -5596,20 +5596,20 @@ var FolderTemplatesComponent = class extends BaseComponent {
   }
   createPathInput(parent, values, value, placeholder, onChange) {
     const wrap = parent.createDiv("dashboard-folder-template-path-field");
-    const listId = `dashboard-folder-template-list-${Math.random().toString(36).slice(2)}`;
     const input = wrap.createEl("input", {
       type: "text",
       value,
       placeholder,
       cls: "dashboard-folder-template-path-input",
-      attr: { list: listId, autocomplete: "off" }
+      attr: { autocomplete: "off" }
     });
     input.value = value;
-    const list = wrap.createEl("datalist");
-    list.id = listId;
-    for (const item of values)
-      list.createEl("option", { value: item });
     input.addEventListener("input", () => onChange(input.value));
+    const suggest = new PathInputSuggest(this.app, input, values);
+    suggest.onSelect((item) => {
+      input.value = item;
+      onChange(item);
+    });
     return input;
   }
   async saveDraft(draft) {
@@ -5635,6 +5635,24 @@ var FolderTemplatesComponent = class extends BaseComponent {
     } catch (error) {
       new import_obsidian26.Notice(`\u4FDD\u5B58\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+};
+var PathInputSuggest = class extends import_obsidian26.AbstractInputSuggest {
+  constructor(app, inputEl, values) {
+    super(app, inputEl);
+    this.values = values;
+    this.limit = 20;
+  }
+  getSuggestions(query) {
+    const normalized = normalizeVaultPath(query).toLowerCase();
+    return this.values.filter((value) => !normalized || value.toLowerCase().includes(normalized)).sort((a, b) => {
+      const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
+      const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
+      return aStarts - bStarts || a.localeCompare(b);
+    });
+  }
+  renderSuggestion(value, el) {
+    el.setText(value);
   }
 };
 

@@ -996,14 +996,61 @@
 }
 
 @media (max-width: 600px) {
+  .dashboard-folder-template-editor .dashboard-field {
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .dashboard-folder-template-editor .dashboard-field > label,
+  .dashboard-folder-template-toggle-row label {
+    font-size: 14px;
+  }
+
+  .dashboard-folder-template-editor h3 {
+    margin: 14px 0 8px;
+    font-size: 16px;
+  }
+
   .dashboard-folder-template-rule-row {
     align-items: stretch;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    background: var(--background-primary);
   }
 
   .dashboard-folder-template-rule-row .dashboard-folder-template-path-field {
-    flex: 1 1 calc(50% - 24px);
-    width: auto;
+    width: 100%;
+  }
+
+  .dashboard-folder-template-path-input {
+    min-height: 40px;
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+
+  .dashboard-folder-template-arrow {
+    align-self: center;
+    transform: rotate(90deg);
+  }
+
+  .dashboard-folder-template-remove {
+    align-self: flex-end;
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  .dashboard-folder-template-add {
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .dashboard-folder-template-editor .dashboard-field-hint {
+    font-size: 12px;
+    line-height: 1.45;
   }
 }
 

@@ -2,7 +2,7 @@
   "id": "yy-obsidian-dashboard",
   "name": "dashboard",
   "version": "1.0.0",
-  "minAppVersion": "1.4.0",
+  "minAppVersion": "1.4.10",
   "description": "A dashboard for LLM-powered wiki workflows: file stats, token usage, operation logs, LLM commands, heatmap, and plugin management.",
   "author": "obsidianDashboard",
   "authorUrl": "",

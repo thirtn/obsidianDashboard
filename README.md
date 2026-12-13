@@ -151,7 +151,7 @@ pnpm run build   # 生产构建（tsc 类型检查 + esbuild 打包 + CSS 合并
 | CSS | 按模块拆分的 CSS 文件，构建时合并为 styles.css |
 | 运行时依赖 | 无第三方运行时依赖 |
 | Git 集成 | Node.js child_process execFileSync |
-| 最低 Obsidian 版本 | 1.4.0 |
+| 最低 Obsidian 版本 | 1.4.10 |
 
 ## 使用方法
 

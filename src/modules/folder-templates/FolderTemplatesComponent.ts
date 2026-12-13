@@ -1,4 +1,4 @@
-import { App, Notice, TFolder } from "obsidian";
+import { AbstractInputSuggest, App, Notice, TFolder } from "obsidian";
 import { BaseComponent } from "../../shared/BaseComponent";
 import { DashboardSettings } from "../../types";
 import type { FolderTemplateRule } from "./types";
@@ -147,21 +147,21 @@ export class FolderTemplatesComponent extends BaseComponent {
     onChange: (value: string) => void
   ): HTMLInputElement {
     const wrap = parent.createDiv("dashboard-folder-template-path-field");
-    const listId = `dashboard-folder-template-list-${Math.random().toString(36).slice(2)}`;
     const input = wrap.createEl("input", {
       type: "text",
       value,
       placeholder,
       cls: "dashboard-folder-template-path-input",
-      attr: { list: listId, autocomplete: "off" },
+      attr: { autocomplete: "off" },
     }) as HTMLInputElement;
     input.value = value;
 
-    const list = wrap.createEl("datalist") as HTMLDataListElement;
-    list.id = listId;
-    for (const item of values) list.createEl("option", { value: item });
-
     input.addEventListener("input", () => onChange(input.value));
+    const suggest = new PathInputSuggest(this.app, input, values);
+    suggest.onSelect((item) => {
+      input.value = item;
+      onChange(item);
+    });
     return input;
   }
 
@@ -193,5 +193,31 @@ export class FolderTemplatesComponent extends BaseComponent {
     } catch (error) {
       new Notice(`保存失败: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+}
+
+class PathInputSuggest extends AbstractInputSuggest<string> {
+  constructor(
+    app: App,
+    inputEl: HTMLInputElement,
+    private values: string[]
+  ) {
+    super(app, inputEl);
+    this.limit = 20;
+  }
+
+  protected getSuggestions(query: string): string[] {
+    const normalized = normalizeVaultPath(query).toLowerCase();
+    return this.values
+      .filter((value) => !normalized || value.toLowerCase().includes(normalized))
+      .sort((a, b) => {
+        const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
+        const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
+        return aStarts - bStarts || a.localeCompare(b);
+      });
+  }
+
+  renderSuggestion(value: string, el: HTMLElement): void {
+    el.setText(value);
   }
 }
