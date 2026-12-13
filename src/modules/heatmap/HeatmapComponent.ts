@@ -109,6 +109,9 @@ export class HeatmapComponent extends BaseComponent {
 
     for (let m = 0; m < 12; m++) {
       const monthBlock = monthsWrap.createDiv("dashboard-heatmap-month-block");
+      if (year === now.getFullYear() && m === now.getMonth()) {
+        monthBlock.addClass("current-month");
+      }
 
       const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       const monthLabel = monthBlock.createDiv({ text: MONTHS[m], cls: "dashboard-heatmap-month-label clickable" });
@@ -152,6 +155,28 @@ export class HeatmapComponent extends BaseComponent {
           cell.style.cursor = "pointer";
         }
       }
+    }
+
+    if (year === now.getFullYear()) {
+      let attempts = 0;
+      const alignCurrentMonth = () => {
+        if (!monthsWrap.isConnected) {
+          if (attempts++ < 20) requestAnimationFrame(alignCurrentMonth);
+          return;
+        }
+        const currentBlock = monthsWrap.children[now.getMonth()] as HTMLElement | undefined;
+        const firstBlock = monthsWrap.firstElementChild as HTMLElement | null;
+        if (currentBlock && firstBlock) {
+          const target = Math.max(0, currentBlock.offsetLeft - firstBlock.offsetLeft);
+          monthsWrap.scrollLeft = target;
+          requestAnimationFrame(() => {
+            if (monthsWrap.isConnected) monthsWrap.scrollLeft = target;
+          });
+        }
+      };
+      requestAnimationFrame(alignCurrentMonth);
+    } else {
+      monthsWrap.scrollLeft = 0;
     }
 
     // Legend + stats

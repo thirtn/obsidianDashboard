@@ -1345,6 +1345,11 @@
   text-align: center;
 }
 
+.dashboard-heatmap-month-block.current-month .dashboard-heatmap-month-label {
+  color: var(--text-accent);
+  font-weight: 700;
+}
+
 .dashboard-heatmap-year-nav {
   display: flex;
   align-items: center;
@@ -1896,24 +1901,28 @@
 
   /* Heatmap */
   .dashboard-heatmap-main-wrap {
-    flex-direction: column;
-    gap: 6px;
+    flex-direction: row;
+    gap: 2px;
   }
 
   .dashboard-heatmap-days {
-    flex-direction: row;
-    width: 100%;
+    flex-direction: column;
+    width: 22px;
     gap: 3px;
-    overflow-x: auto;
+    overflow: visible;
   }
 
   .dashboard-heatmap-days-spacer {
-    display: none;
+    display: block;
+    height: 14px;
   }
 
   .dashboard-heatmap-day-label {
-    width: 12px;
-    text-align: center;
+    width: 22px;
+    height: 12px;
+    line-height: 12px;
+    font-size: 8px;
+    text-align: right;
   }
 
   .dashboard-heatmap-months-wrap {

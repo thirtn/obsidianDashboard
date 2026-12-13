@@ -32,6 +32,11 @@
   text-align: center;
 }
 
+.dashboard-heatmap-month-block.current-month .dashboard-heatmap-month-label {
+  color: var(--text-accent);
+  font-weight: 700;
+}
+
 .dashboard-heatmap-year-nav {
   display: flex;
   align-items: center;
