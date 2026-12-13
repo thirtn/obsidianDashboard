@@ -1,15 +1,17 @@
 {
   "name": "llm-wiki-dashboard",
   "version": "1.0.0",
+  "packageManager": "pnpm@12.18.0",
   "description": "Obsidian plugin: LLM Wiki Dashboard",
   "main": "main.js",
   "scripts": {
-     "dev": "node esbuild.config.mjs",
-     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
-     "lint": "eslint src --ext .ts",
-     "lint:fix": "eslint src --ext .ts --fix",
-     "format": "eslint src --ext .ts --fix",
-     "version": "node version-bump.mjs && git add manifest.json versions.json"
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "check:folder-templates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/folder-templates-check.mjs",
+    "lint": "eslint src --ext .ts",
+    "lint:fix": "eslint src --ext .ts --fix",
+    "format": "eslint src --ext .ts --fix",
+    "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +26,5 @@
     "tslib": "^2.6.0",
     "typescript": "^5.0.0"
   },
-  "dependencies": {
-  }
+  "dependencies": {}
 }

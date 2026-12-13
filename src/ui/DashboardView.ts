@@ -22,6 +22,7 @@ import { TaskQuickAddComponent } from "../modules/task-quickadd/TaskQuickAddComp
 import { PluginManageComponent } from "../modules/plugin-manage/PluginManageComponent";
 import { VoiceTranscriptionComponent } from "../modules/voice-transcription/VoiceTranscriptionComponent";
 import { LargeFilesComponent } from "../modules/large-files/LargeFilesComponent";
+import { FolderTemplatesComponent } from "../modules/folder-templates/FolderTemplatesComponent";
 
 export const DASHBOARD_VIEW_TYPE = "yy-obsidian-dashboard";
 
@@ -52,6 +53,7 @@ export class DashboardView extends ItemView {
   private pluginManageComponent!: PluginManageComponent;
   private voiceTranscriptionComponent!: VoiceTranscriptionComponent;
   private largeFilesComponent!: LargeFilesComponent;
+  private folderTemplatesComponent!: FolderTemplatesComponent;
 
   // Component map by ID (for moduleOrder lookup)
   private components: Record<string, BaseComponent> = {};
@@ -127,6 +129,10 @@ export class DashboardView extends ItemView {
       this.app, settings,
       async (s) => { await this.onSettingsChange(s); }
     );
+    this.folderTemplatesComponent = new FolderTemplatesComponent(
+      this.app, settings,
+      async (s) => { await this.onSettingsChange(s); }
+    );
 
     // Build component map
     this.components = {
@@ -143,6 +149,7 @@ export class DashboardView extends ItemView {
       "plugin-manage": this.pluginManageComponent,
       "voice-transcription": this.voiceTranscriptionComponent,
       "large-files": this.largeFilesComponent,
+      "folder-templates": this.folderTemplatesComponent,
     };
   }
 

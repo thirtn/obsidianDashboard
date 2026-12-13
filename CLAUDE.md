@@ -5,9 +5,9 @@ Obsidian 仪表盘插件，为 LLM 驱动的知识库管理提供一站式工作
 ## 技术栈
 
 - TypeScript (ES2018, ESNext)，纯 DOM UI（无框架）
-- esbuild 打包为单 CJS 文件 `main.js`，CSS 从 `styles/` 下 12 个文件合并为 `styles.css`
+- esbuild 打包为单 CJS 文件 `main.js`，CSS 从 `styles/` 下的模块文件合并为 `styles.css`
 - esbuild 构建时 tree-shaking，模块通过命名导出 + `import type` 实现编译隔离
-- 运行时依赖仅 `xregexp`，Git 操作通过 Node.js `child_process.execFileSync`
+- 无运行时第三方依赖，Git 操作通过 Node.js `child_process.execFileSync`
 
 ## 目录结构
 
@@ -19,19 +19,19 @@ src/
 ├── shared/              # BaseComponent 抽象基类、工具函数
 ├── services/            # FileService, VaultPersistenceService
 ├── utils/lunar.ts       # 中国农历转换
-└── modules/             # 10 个功能模块，每个模块独立目录
+└── modules/             # 11 个功能模块，每个模块独立目录
 ```
 
 ## 构建 & 部署
 
 ```bash
-npm run build   # tsc -noEmit + esbuild + cat styles/*.css > styles.css
-npm run dev     # 监听模式
+pnpm run build   # tsc -noEmit + esbuild + cat styles/*.css > styles.css
+pnpm run dev     # 监听模式
 ```
 
 **每次代码修改后必须执行部署**：
 ```bash
-npm run build && cp main.js styles.css manifest.json /Users/yinyan/personalWarehouse/.obsidian/plugins/yy-obsidian-dashboard/
+pnpm run build && cp main.js styles.css manifest.json /Users/yinyan/personalWarehouse/.obsidian/plugins/yy-obsidian-dashboard/
 ```
 
 ## 模块架构
@@ -43,17 +43,18 @@ npm run build && cp main.js styles.css manifest.json /Users/yinyan/personalWareh
 - `types.ts` — 模块专用类型
 - `settings.ts` — 模块设置逻辑（可选）
 
-10 个模块（`src/types.ts` 中 `MODULE_IDS` 定义）：
+11 个模块（`src/types.ts` 中 `MODULE_IDS` 定义）：
 1. `file-stats` — 文件统计、文件夹柱状图、异常检测、健康度
-2. `heatmap` — GitHub 风格贡献热力图 + 报告生成
-3. `llm-command` — OpenAI 兼容 API 调用（ingest/query/lint-wiki）
-4. `operation-log` — 操作日志
-5. `git-sync` — Git 集成（status/commit/push/pull/rollback）
-6. `remotely-save` — 读取 Remotely Save 插件同步记录
-7. `task-quickadd` — 快速任务添加
-8. `plugin-manage` — 插件管理（列表/启用/禁用）
-9. `voice-transcription` — 录音 + Whisper API 转写（默认隐藏）
-10. `large-files` — 大文件列表
+2. `folder-templates` — 新建文件按文件夹自动套用 Markdown 模板
+3. `heatmap` — GitHub 风格贡献热力图 + 报告生成
+4. `llm-command` — OpenAI 兼容 API 调用（ingest/query/lint-wiki）
+5. `operation-log` — 操作日志
+6. `git-sync` — Git 集成（status/commit/push/pull/rollback）
+7. `remotely-save` — 读取 Remotely Save 插件同步记录
+8. `task-quickadd` — 快速任务添加
+9. `plugin-manage` — 插件管理（列表/启用/禁用）
+10. `voice-transcription` — 录音 + Whisper API 转写（默认隐藏）
+11. `large-files` — 大文件列表
 
 顶部固定区域（非滚动模块）：
 - `header` — 标题、时钟、农历、Token 用量栏、模型配置按钮

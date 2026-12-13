@@ -10,7 +10,7 @@ Obsidian 第三方插件，提供 **LLM 驱动的知识库工作流仪表盘**�
 
 | 项 | 值 |
 |---|---|
-| npm 包名 | `llm-wiki-dashboard` |
+| 包名 | `llm-wiki-dashboard` |
 | 插件 ID | `yy-obsidian-dashboard` |
 | 主类 | `LLMWikiDashboardPlugin`（`src/main.ts`） |
 | View 类型 | `yy-obsidian-dashboard`（`DASHBOARD_VIEW_TYPE`） |
@@ -19,9 +19,9 @@ Obsidian 第三方插件，提供 **LLM 驱动的知识库工作流仪表盘**�
 | 配置持久化 | Obsidian `data.json`（`loadData` / `saveData`） |
 
 ```bash
-npm install
-npm run dev      # esbuild watch
-npm run build    # tsc 类型检查 + 生产构建 + CSS 拼接
+pnpm install
+pnpm run dev      # esbuild watch
+pnpm run build    # tsc 类型检查 + 生产构建 + CSS 拼接
 ```
 
 安装位置：`<vault>/.obsidian/plugins/yy-obsidian-dashboard/`
@@ -51,6 +51,13 @@ src/
 │   │   ├── FileService.ts      # 文件统计、健康度、最近修改
 │   │   ├── FolderConfigModal.ts
 │   │   ├── settings.ts         # SettingTab 中的文件统计配置
+│   │   ├── types.ts
+│   │   └── index.ts
+│   ├── folder-templates/
+│   │   ├── FolderTemplatesComponent.ts
+│   │   ├── FolderTemplateService.ts  # 插件级 create 事件监听与空文件保护
+│   │   ├── FolderTemplatesConfigModal.ts
+│   │   ├── rules.ts                  # 最深目录匹配、报道路径排除、占位符渲染
 │   │   ├── types.ts
 │   │   └── index.ts
 │   ├── heatmap/
@@ -106,6 +113,7 @@ src/
 styles/                         # CSS 源文件（按模块拆分）
 ├── base.css                    # Root, Header, Search, Workspace Bar, Module chrome, DnD, Collapse
 ├── file-stats.css
+├── folder-templates.css
 ├── heatmap.css
 ├── llm-command.css
 ├── operation-log.css
@@ -158,6 +166,7 @@ export function renderLLMSettings(containerEl: HTMLElement, ctx: SettingsContext
 | moduleOrder ID | Component | 说明 |
 |---|---|---|
 | `file-stats` | FileStatsComponent | 文件夹统计、异常检测、健康度、最近文件 |
+| `folder-templates` | FolderTemplatesComponent | 新建文件按文件夹自动套用模板 |
 | `heatmap` | HeatmapComponent | GitHub 风格热力图，点击开/建日报 |
 | `llm-command` | LLMCommandComponent | ingest / query / lint-wiki（流式） |
 | `operation-log` | OperationLogComponent | 展示 wiki/log 最近 8 条 LLM 记录 |
@@ -183,6 +192,7 @@ export function renderLLMSettings(containerEl: HTMLElement, ctx: SettingsContext
 - **Token**：`tokenUsageApiUrl`, `tokenBalanceApiUrl`, `tokenUsageDataPath`
 - **文件统计**：`trackedFolders`（默认 `raw, wiki, outputs, concepts, entities`）
 - **报表**：`reportConfigs`（daily/weekly/monthly/quarterly/yearly，含目录、文件名格式、模板）
+- **文件夹模板**：`folderTemplatesEnabled`, `folderTemplateDefaultPath`, `folderTemplateRules`
 - **任务**：`taskDefaults`（各优先级默认输入、进行中任务百分比）
 - **Git**：`gitEnabled`, `gitRemoteURL`, `gitRemoteName`, `gitBranchName`, `gitUsername`, `gitPassword`, `gitAutoPush*`, `gitCommitTemplate`, `gitPollInterval`（状态轮询秒），`gitPushTimeout`（push/pull 单次超时，分钟，0=不限时）
 - **UI**：`dashboardTitle`, `dashboardDesc`, `moduleOrder`, `moduleVisibility`
@@ -310,9 +320,9 @@ Frontmatter 约定（FileService 异常检测）：
 
 ## 依赖
 
-- **运行时**：Obsidian API（`obsidian` npm 包，devDependency）
+- **运行时**：Obsidian API（`obsidian` 开发依赖）
 - **构建**：TypeScript 5、esbuild 0.19
-- **无运行时 npm 依赖**（Git 用 Node `child_process`）
+- **无运行时第三方依赖**（Git 用 Node `child_process`）
 
 ---
 

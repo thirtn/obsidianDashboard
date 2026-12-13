@@ -17,6 +17,14 @@
 - 最近修改文件列表
 - 点击文件夹名自动在侧边栏文件浏览器中定位
 
+### 文件夹模板
+- 新建空 Markdown 文件时自动套用模板
+- 支持全局默认模板和按文件夹覆盖
+- 文件夹规则支持子目录，优先使用最深的匹配规则
+- 支持将某个文件夹设为“不套模板”
+- 日报、周报、月报等报表目录自动跳过
+- 支持 `{{title}}`、`{{date}}`、`{{date:YYYY-MM-DD}}` 占位符
+
 ### 活动热力图
 - GitHub 风格 12 个月贡献热力图，支持年份切换
 - 追踪 vault 中所有创建/修改/重命名事件
@@ -94,8 +102,8 @@
 cd <vault>/.obsidian/plugins
 git clone <repo-url> yy-obsidian-dashboard
 cd yy-obsidian-dashboard
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 然后在 Obsidian 设置 → 第三方插件中启用 **yyObsidianDashboard**。
@@ -103,8 +111,8 @@ npm run build
 ### 开发
 
 ```bash
-npm run dev     # 监听模式
-npm run build   # 生产构建（tsc 类型检查 + esbuild 打包 + CSS 合并）
+pnpm run dev     # 监听模式
+pnpm run build   # 生产构建（tsc 类型检查 + esbuild 打包 + CSS 合并）
 ```
 
 ## 设置
@@ -140,8 +148,8 @@ npm run build   # 生产构建（tsc 类型检查 + esbuild 打包 + CSS 合并�
 | 语言 | TypeScript (ES2018, ESNext) |
 | UI | 原生 DOM 操作 + Obsidian ItemView API |
 | 构建 | esbuild + 自定义 CSS 合并插件 |
-| CSS | 12 个模块化 CSS 文件，构建时合并为 styles.css |
-| 运行时依赖 | xregexp |
+| CSS | 按模块拆分的 CSS 文件，构建时合并为 styles.css |
+| 运行时依赖 | 无第三方运行时依赖 |
 | Git 集成 | Node.js child_process execFileSync |
 | 最低 Obsidian 版本 | 1.4.0 |
 

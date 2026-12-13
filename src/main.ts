@@ -5,12 +5,15 @@ import { renderLLMSettings, type SettingsContext } from "./modules/llm-command/s
 import { renderFileStatsSettings } from "./modules/file-stats/settings";
 import { renderReportSettings } from "./modules/heatmap/settings";
 import { renderGitSettings } from "./modules/git-sync/settings";
+import { FolderTemplateService } from "./modules/folder-templates/FolderTemplateService";
 
 export default class LLMWikiDashboardPlugin extends Plugin {
   settings!: DashboardSettings;
+  private folderTemplateService!: FolderTemplateService;
 
   async onload() {
     await this.loadSettings();
+    this.folderTemplateService = new FolderTemplateService(this.app, () => this.settings);
 
     this.registerView(DASHBOARD_VIEW_TYPE, (leaf) =>
       new DashboardView(leaf, this.settings, this.saveSettings.bind(this))
@@ -28,10 +31,13 @@ export default class LLMWikiDashboardPlugin extends Plugin {
 
     this.addSettingTab(new DashboardSettingTab(this.app, this));
 
-    // Open dashboard on startup if enabled
-    if (this.settings.openOnStartup) {
-      this.app.workspace.onLayoutReady(() => this.activateView());
-    }
+    // Wait until initial vault loading finishes so existing files are not treated as new notes.
+    this.app.workspace.onLayoutReady(() => {
+      this.registerEvent(this.app.vault.on("create", (file) => {
+        void this.folderTemplateService.handleCreate(file);
+      }));
+      if (this.settings.openOnStartup) this.activateView();
+    });
   }
 
   async onunload() {
@@ -68,6 +74,9 @@ export default class LLMWikiDashboardPlugin extends Plugin {
     // Deep-merge taskDefaults
     if (saved?.taskDefaults) {
       this.settings.taskDefaults = Object.assign({}, DEFAULT_SETTINGS.taskDefaults, saved.taskDefaults);
+    }
+    if (!Array.isArray(this.settings.folderTemplateRules)) {
+      this.settings.folderTemplateRules = [];
     }
     // Migrate moduleOrder: drop unknown ids, append any new modules
     const known = new Set<string>(MODULE_IDS);
