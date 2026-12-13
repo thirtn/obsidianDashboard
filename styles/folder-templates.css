@@ -100,63 +100,65 @@
 
 @media (max-width: 600px) {
   .dashboard-folder-template-editor .dashboard-field {
-    gap: 6px;
-    margin-bottom: 14px;
+    gap: 4px;
+    margin-bottom: 10px;
   }
 
   .dashboard-folder-template-editor .dashboard-field > label,
   .dashboard-folder-template-toggle-row label {
-    font-size: 14px;
+    font-size: 12px;
   }
 
   .dashboard-folder-template-editor h3 {
-    margin: 14px 0 8px;
-    font-size: 16px;
+    margin: 10px 0 6px;
+    font-size: 14px;
   }
 
   .dashboard-folder-template-rule-row {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
+    align-items: flex-end;
+    flex-direction: row;
+    gap: 4px;
+    padding: 6px;
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s);
     background: var(--background-primary);
   }
 
   .dashboard-folder-template-rule-field {
-    width: 100%;
+    flex: 1 1 0;
+    width: 0;
   }
 
   .dashboard-folder-template-rule-field > label {
-    font-size: 12px;
+    font-size: 10px;
+    white-space: nowrap;
   }
 
   .dashboard-folder-template-path-input {
-    min-height: 40px;
-    padding: 9px 10px;
-    font-size: 14px;
+    min-height: 34px;
+    padding: 6px 7px;
+    font-size: 12px;
   }
 
   .dashboard-folder-template-arrow {
     align-self: center;
-    transform: rotate(90deg);
+    font-size: 12px;
   }
 
   .dashboard-folder-template-remove {
     align-self: flex-end;
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
   }
 
   .dashboard-folder-template-add {
-    min-height: 40px;
-    font-size: 14px;
+    min-height: 34px;
+    font-size: 12px;
   }
 
   .dashboard-folder-template-editor .dashboard-field-hint {
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: 11px;
+    line-height: 1.35;
   }
 }
