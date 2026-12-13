@@ -173,8 +173,9 @@
   }
 
   .dashboard-folder-template-editor input.dashboard-folder-template-path-input {
-    min-height: 24px;
-    padding: 4px 7px;
+    min-height: 20px;
+    padding: 2px 6px;
+    border-radius: 4px;
     font-size: 9px !important;
     font-family: inherit;
     line-height: 1.2;
@@ -194,9 +195,10 @@
   }
 
   .dashboard-folder-template-add {
-    min-height: 24px;
-    padding: 4px 8px;
-    font-size: 9px;
+    min-height: 20px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 8px;
   }
 
   .dashboard-folder-template-editor .dashboard-field-hint {
