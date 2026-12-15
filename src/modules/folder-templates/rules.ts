@@ -47,28 +47,35 @@ export function replaceFrontmatterTitle(
   expectedTitle: string,
   nextTitle: string
 ): string {
+  let result = content;
   const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!frontmatter) return content;
-
-  const titleLine = frontmatter[1].match(/^title:\s*(.*?)\s*$/m);
-  if (!titleLine) return content;
-
-  const raw = titleLine[1].trim();
-  let current = raw;
-  if (raw.startsWith("\"") && raw.endsWith("\"")) {
-    try {
-      current = JSON.parse(raw);
-    } catch {
-      return content;
+  if (frontmatter) {
+    const titleLine = frontmatter[1].match(/^title:\s*(.*?)\s*$/m);
+    if (titleLine) {
+      const raw = titleLine[1].trim();
+      let current = raw;
+      if (raw.startsWith("\"") && raw.endsWith("\"")) {
+        try {
+          current = JSON.parse(raw);
+        } catch {
+          current = raw;
+        }
+      } else if (raw.startsWith("'") && raw.endsWith("'")) {
+        current = raw.slice(1, -1).replace(/''/g, "'");
+      }
+      if (current === expectedTitle) {
+        const fields = frontmatter[1].replace(
+          /^title:\s*.*$/m,
+          `title: ${JSON.stringify(nextTitle)}`
+        );
+        result = result.replace(frontmatter[0], `---\n${fields}\n---`);
+      }
     }
-  } else if (raw.startsWith("'") && raw.endsWith("'")) {
-    current = raw.slice(1, -1).replace(/''/g, "'");
   }
-  if (current !== expectedTitle) return content;
 
-  const fields = frontmatter[1].replace(
-    /^title:\s*.*$/m,
-    `title: ${JSON.stringify(nextTitle)}`
+  const escapedOldTitle = expectedTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return result.replace(
+    new RegExp(`^#\\s+${escapedOldTitle}\\s*$`, "gm"),
+    `# ${nextTitle}`
   );
-  return content.replace(frontmatter[0], `---\n${fields}\n---`);
 }

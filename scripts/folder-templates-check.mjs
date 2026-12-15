@@ -27,8 +27,16 @@ assert.equal(
   '---\ntitle: "新文件名"\ntype: note\n---\n\n# 正文'
 );
 assert.equal(
+  replaceFrontmatterTitle('---\ntitle: "旧文件名"\n---\n\n# 旧文件名', "旧文件名", "新文件名"),
+  '---\ntitle: "新文件名"\n---\n\n# 新文件名'
+);
+assert.equal(
   replaceFrontmatterTitle('---\ntitle: "自定义标题"\n---', "旧文件名", "新文件名"),
   '---\ntitle: "自定义标题"\n---'
+);
+assert.equal(
+  replaceFrontmatterTitle('---\ntitle: "自定义标题"\n---\n\n# 旧文件名', "旧文件名", "新文件名"),
+  '---\ntitle: "自定义标题"\n---\n\n# 新文件名'
 );
 
 console.log("folder-templates checks passed");
