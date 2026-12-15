@@ -41,3 +41,34 @@ export function renderFolderTemplate(content: string, title: string, date = new 
       formatMomentDate(date, format || "YYYY-MM-DD")
     );
 }
+
+export function replaceFrontmatterTitle(
+  content: string,
+  expectedTitle: string,
+  nextTitle: string
+): string {
+  const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!frontmatter) return content;
+
+  const titleLine = frontmatter[1].match(/^title:\s*(.*?)\s*$/m);
+  if (!titleLine) return content;
+
+  const raw = titleLine[1].trim();
+  let current = raw;
+  if (raw.startsWith("\"") && raw.endsWith("\"")) {
+    try {
+      current = JSON.parse(raw);
+    } catch {
+      return content;
+    }
+  } else if (raw.startsWith("'") && raw.endsWith("'")) {
+    current = raw.slice(1, -1).replace(/''/g, "'");
+  }
+  if (current !== expectedTitle) return content;
+
+  const fields = frontmatter[1].replace(
+    /^title:\s*.*$/m,
+    `title: ${JSON.stringify(nextTitle)}`
+  );
+  return content.replace(frontmatter[0], `---\n${fields}\n---`);
+}

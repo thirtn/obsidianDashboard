@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   findFolderTemplateRule,
   isReportDirectoryPath,
+  replaceFrontmatterTitle,
   renderFolderTemplate,
 } from "../src/modules/folder-templates/rules.ts";
 
@@ -20,6 +21,14 @@ assert.equal(isReportDirectoryPath("raw/project/dayReport.md", ["raw/dayReport"]
 assert.equal(
   renderFolderTemplate("{{title}} {{date:YYYY/MM/DD}}", "note", new Date(2026, 11, 13)),
   "note 2026/12/13"
+);
+assert.equal(
+  replaceFrontmatterTitle('---\ntitle: "旧文件名"\ntype: note\n---\n\n# 正文', "旧文件名", "新文件名"),
+  '---\ntitle: "新文件名"\ntype: note\n---\n\n# 正文'
+);
+assert.equal(
+  replaceFrontmatterTitle('---\ntitle: "自定义标题"\n---', "旧文件名", "新文件名"),
+  '---\ntitle: "自定义标题"\n---'
 );
 
 console.log("folder-templates checks passed");

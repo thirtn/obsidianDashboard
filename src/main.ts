@@ -36,6 +36,9 @@ export default class LLMWikiDashboardPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("create", (file) => {
         void this.folderTemplateService.handleCreate(file);
       }));
+      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+        void this.folderTemplateService.handleRename(file, oldPath);
+      }));
       if (this.settings.openOnStartup) this.activateView();
     });
   }
