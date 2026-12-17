@@ -1,12 +1,22 @@
-import { AbstractInputSuggest, App, Notice, TFolder } from "obsidian";
+import { AbstractInputSuggest, App, EventRef, Notice, TFolder } from "obsidian";
 import { BaseComponent } from "../../shared/BaseComponent";
 import { DashboardSettings } from "../../types";
 import type { FolderTemplateRule } from "./types";
-import { normalizeVaultPath } from "./rules";
+import { matchPathSuggestions, normalizeVaultPath } from "./rules";
+
+type PathCacheKind = "folders" | "templates";
 
 export class FolderTemplatesComponent extends BaseComponent {
-  private folders: string[];
-  private templates: string[];
+  private folderCache = new Set<string>();
+  private templateCache = new Set<string>();
+  private folderCacheDirty = true;
+  private templateCacheDirty = true;
+  private folderCacheUpdatedAt = 0;
+  private templateCacheUpdatedAt = 0;
+  private cacheRefreshes = new Map<PathCacheKind, Promise<boolean>>();
+  private vaultEventRefs: EventRef[] = [];
+  private readonly cacheTtl = 30_000;
+  private readonly missRefreshInterval = 1_500;
 
   constructor(
     app: App,
@@ -14,13 +24,18 @@ export class FolderTemplatesComponent extends BaseComponent {
     private onSettingsChange: (settings: DashboardSettings) => Promise<void>
   ) {
     super(app, settings);
-    this.folders = app.vault.getAllLoadedFiles()
-      .filter((file): file is TFolder => file instanceof TFolder && !!file.path)
-      .map((folder) => folder.path)
-      .sort((a, b) => a.localeCompare(b));
-    this.templates = app.vault.getMarkdownFiles()
-      .map((file) => file.path.replace(/\.md$/i, ""))
-      .sort((a, b) => a.localeCompare(b));
+    this.vaultEventRefs = [
+      app.vault.on("create", () => this.markCachesDirty()),
+      app.vault.on("delete", (file) => {
+        this.removeCachedPath(file.path);
+        this.markCachesDirty();
+      }),
+      app.vault.on("rename", (file, oldPath) => {
+        this.removeCachedPath(oldPath);
+        this.removeCachedPath(file.path);
+        this.markCachesDirty();
+      }),
+    ];
   }
 
   get id(): string { return "folder-templates"; }
@@ -67,7 +82,7 @@ export class FolderTemplatesComponent extends BaseComponent {
     defaultField.createEl("label", { text: "全局默认模板" });
     this.createPathInput(
       defaultField,
-      this.templates,
+      "templates",
       draft.defaultPath,
       "输入模板路径，如 raw/templates/新建文件模版",
       (value) => {
@@ -95,7 +110,7 @@ export class FolderTemplatesComponent extends BaseComponent {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
         const folderField = row.createDiv("dashboard-folder-template-rule-field");
         folderField.createEl("label", { text: "目标文件夹" });
-        this.createPathInput(folderField, this.folders, rule.folder, "输入文件夹", (value) => {
+        this.createPathInput(folderField, "folders", rule.folder, "输入文件夹", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "→", cls: "dashboard-folder-template-arrow" });
@@ -103,7 +118,7 @@ export class FolderTemplatesComponent extends BaseComponent {
         templateField.createEl("label", { text: "模板文件" });
         this.createPathInput(
           templateField,
-          this.templates,
+          "templates",
           rule.templatePath,
           "输入模板路径，留空则不套模板",
           (value) => {
@@ -148,7 +163,7 @@ export class FolderTemplatesComponent extends BaseComponent {
 
   private createPathInput(
     parent: HTMLElement,
-    values: string[],
+    kind: PathCacheKind,
     value: string,
     placeholder: string,
     onChange: (value: string) => void
@@ -164,14 +179,87 @@ export class FolderTemplatesComponent extends BaseComponent {
     input.value = value;
 
     input.addEventListener("input", () => onChange(input.value));
-    const suggest = new PathInputSuggest(this.app, input, values);
+    const suggest = new PathInputSuggest(
+      this.app,
+      input,
+      () => kind === "folders" ? this.folderCache : this.templateCache,
+      (force) => this.refreshPathCache(kind, force)
+    );
     suggest.onSelect((item) => {
       input.value = item;
       onChange(item);
     });
-    input.addEventListener("focus", () => suggest.open());
-    input.addEventListener("click", () => suggest.open());
+    const openWithRefresh = () => {
+      suggest.open();
+      void this.refreshPathCache(kind).then((refreshed) => {
+        if (refreshed && input.isConnected && document.activeElement === input) {
+          suggest.open();
+        }
+      });
+    };
+    input.addEventListener("focus", openWithRefresh);
+    input.addEventListener("click", openWithRefresh);
     return input;
+  }
+
+  destroy(): void {
+    for (const ref of this.vaultEventRefs) this.app.vault.offref(ref);
+    this.vaultEventRefs = [];
+    this.cacheRefreshes.clear();
+    super.destroy();
+  }
+
+  private markCachesDirty(): void {
+    this.folderCacheDirty = true;
+    this.templateCacheDirty = true;
+  }
+
+  private removeCachedPath(path: string): void {
+    const normalized = normalizeVaultPath(path);
+    this.folderCache.delete(normalized);
+    this.templateCache.delete(normalized.replace(/\.md$/i, ""));
+    for (const folder of [...this.folderCache]) {
+      if (folder.startsWith(`${normalized}/`)) this.folderCache.delete(folder);
+    }
+    for (const template of [...this.templateCache]) {
+      if (template.startsWith(`${normalized}/`)) this.templateCache.delete(template);
+    }
+  }
+
+  private refreshPathCache(kind: PathCacheKind, force = false): Promise<boolean> {
+    const dirty = kind === "folders" ? this.folderCacheDirty : this.templateCacheDirty;
+    const updatedAt = kind === "folders" ? this.folderCacheUpdatedAt : this.templateCacheUpdatedAt;
+    const age = Date.now() - updatedAt;
+    if (!force && !dirty && age < this.cacheTtl) return Promise.resolve(false);
+    if (force && !dirty && age < this.missRefreshInterval) return Promise.resolve(false);
+
+    const existing = this.cacheRefreshes.get(kind);
+    if (existing) return existing;
+
+    const refresh = Promise.resolve().then(() => {
+      if (kind === "folders") {
+        this.folderCache = new Set(
+          this.app.vault.getAllLoadedFiles()
+            .filter((file): file is TFolder => file instanceof TFolder && !!file.path)
+            .map((folder) => folder.path)
+        );
+        this.folderCacheDirty = false;
+        this.folderCacheUpdatedAt = Date.now();
+      } else {
+        this.templateCache = new Set(
+          this.app.vault.getMarkdownFiles()
+            .map((file) => file.path.replace(/\.md$/i, ""))
+        );
+        this.templateCacheDirty = false;
+        this.templateCacheUpdatedAt = Date.now();
+      }
+      return true;
+    }).finally(() => {
+      this.cacheRefreshes.delete(kind);
+    });
+
+    this.cacheRefreshes.set(kind, refresh);
+    return refresh;
   }
 
   private async saveDraft(draft: {
@@ -208,22 +296,24 @@ export class FolderTemplatesComponent extends BaseComponent {
 class PathInputSuggest extends AbstractInputSuggest<string> {
   constructor(
     app: App,
-    inputEl: HTMLInputElement,
-    private values: string[]
+    private inputEl: HTMLInputElement,
+    private getValues: () => Iterable<string>,
+    private refreshCache: (force: boolean) => Promise<boolean>
   ) {
     super(app, inputEl);
     this.limit = 20;
   }
 
   protected getSuggestions(query: string): string[] {
-    const normalized = normalizeVaultPath(query).toLowerCase();
-    return this.values
-      .filter((value) => !normalized || value.toLowerCase().includes(normalized))
-      .sort((a, b) => {
-        const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
-        const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
-        return aStarts - bStarts || a.localeCompare(b);
+    const matches = matchPathSuggestions(this.getValues(), query);
+    if (query.trim() && matches.length === 0) {
+      void this.refreshCache(true).then((refreshed) => {
+        if (refreshed && this.inputEl.isConnected && this.inputEl.value === query) {
+          this.open();
+        }
       });
+    }
+    return matches;
   }
 
   renderSuggestion(value: string, el: HTMLElement): void {

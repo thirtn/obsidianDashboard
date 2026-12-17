@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   findFolderTemplateRule,
   isReportDirectoryPath,
+  matchPathSuggestions,
   replaceFrontmatterTitle,
   renderFolderTemplate,
 } from "../src/modules/folder-templates/rules.ts";
@@ -21,6 +22,14 @@ assert.equal(isReportDirectoryPath("raw/project/dayReport.md", ["raw/dayReport"]
 assert.equal(
   renderFolderTemplate("{{title}} {{date:YYYY/MM/DD}}", "note", new Date(2026, 11, 13)),
   "note 2026/12/13"
+);
+assert.deepEqual(
+  matchPathSuggestions(["raw/private/秦", "raw/private/诸子百家", "raw/templates/note"], "诸子"),
+  ["raw/private/诸子百家"]
+);
+assert.deepEqual(
+  matchPathSuggestions(["raw/a", "raw/ab", "wiki/a"], "a").slice(0, 2),
+  ["raw/a", "raw/ab"]
 );
 assert.equal(
   replaceFrontmatterTitle('---\ntitle: "旧文件名"\ntype: note\n---\n\n# 正文', "旧文件名", "新文件名"),

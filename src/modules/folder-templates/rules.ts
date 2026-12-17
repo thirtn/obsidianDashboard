@@ -42,6 +42,17 @@ export function renderFolderTemplate(content: string, title: string, date = new 
     );
 }
 
+export function matchPathSuggestions(values: Iterable<string>, query: string): string[] {
+  const normalized = normalizeVaultPath(query).toLowerCase();
+  return [...values]
+    .filter((value) => !normalized || value.toLowerCase().includes(normalized))
+    .sort((a, b) => {
+      const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
+      const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
+      return aStarts - bStarts || a.localeCompare(b);
+    });
+}
+
 export function replaceFrontmatterTitle(
   content: string,
   expectedTitle: string,

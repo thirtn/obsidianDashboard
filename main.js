@@ -5476,6 +5476,14 @@ function renderFolderTemplate(content, title, date = /* @__PURE__ */ new Date())
     (_match, format) => formatMomentDate(date, format || "YYYY-MM-DD")
   );
 }
+function matchPathSuggestions(values, query) {
+  const normalized = normalizeVaultPath(query).toLowerCase();
+  return [...values].filter((value) => !normalized || value.toLowerCase().includes(normalized)).sort((a, b) => {
+    const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
+    const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
+    return aStarts - bStarts || a.localeCompare(b);
+  });
+}
 function replaceFrontmatterTitle(content, expectedTitle, nextTitle) {
   let result = content;
   const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -5516,8 +5524,28 @@ var FolderTemplatesComponent = class extends BaseComponent {
   constructor(app, settings, onSettingsChange) {
     super(app, settings);
     this.onSettingsChange = onSettingsChange;
-    this.folders = app.vault.getAllLoadedFiles().filter((file) => file instanceof import_obsidian26.TFolder && !!file.path).map((folder) => folder.path).sort((a, b) => a.localeCompare(b));
-    this.templates = app.vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, "")).sort((a, b) => a.localeCompare(b));
+    this.folderCache = /* @__PURE__ */ new Set();
+    this.templateCache = /* @__PURE__ */ new Set();
+    this.folderCacheDirty = true;
+    this.templateCacheDirty = true;
+    this.folderCacheUpdatedAt = 0;
+    this.templateCacheUpdatedAt = 0;
+    this.cacheRefreshes = /* @__PURE__ */ new Map();
+    this.vaultEventRefs = [];
+    this.cacheTtl = 3e4;
+    this.missRefreshInterval = 1500;
+    this.vaultEventRefs = [
+      app.vault.on("create", () => this.markCachesDirty()),
+      app.vault.on("delete", (file) => {
+        this.removeCachedPath(file.path);
+        this.markCachesDirty();
+      }),
+      app.vault.on("rename", (file, oldPath) => {
+        this.removeCachedPath(oldPath);
+        this.removeCachedPath(file.path);
+        this.markCachesDirty();
+      })
+    ];
   }
   get id() {
     return "folder-templates";
@@ -5561,7 +5589,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
     defaultField.createEl("label", { text: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u677F" });
     this.createPathInput(
       defaultField,
-      this.templates,
+      "templates",
       draft.defaultPath,
       "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u5982 raw/templates/\u65B0\u5EFA\u6587\u4EF6\u6A21\u7248",
       (value) => {
@@ -5587,7 +5615,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
         const folderField = row.createDiv("dashboard-folder-template-rule-field");
         folderField.createEl("label", { text: "\u76EE\u6807\u6587\u4EF6\u5939" });
-        this.createPathInput(folderField, this.folders, rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
+        this.createPathInput(folderField, "folders", rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "\u2192", cls: "dashboard-folder-template-arrow" });
@@ -5595,7 +5623,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
         templateField.createEl("label", { text: "\u6A21\u677F\u6587\u4EF6" });
         this.createPathInput(
           templateField,
-          this.templates,
+          "templates",
           rule.templatePath,
           "\u8F93\u5165\u6A21\u677F\u8DEF\u5F84\uFF0C\u7559\u7A7A\u5219\u4E0D\u5957\u6A21\u677F",
           (value) => {
@@ -5635,7 +5663,7 @@ var FolderTemplatesComponent = class extends BaseComponent {
       }, 0);
     });
   }
-  createPathInput(parent, values, value, placeholder, onChange) {
+  createPathInput(parent, kind, value, placeholder, onChange) {
     const wrap = parent.createDiv("dashboard-folder-template-path-field");
     const input = wrap.createEl("input", {
       type: "text",
@@ -5646,14 +5674,83 @@ var FolderTemplatesComponent = class extends BaseComponent {
     });
     input.value = value;
     input.addEventListener("input", () => onChange(input.value));
-    const suggest = new PathInputSuggest(this.app, input, values);
+    const suggest = new PathInputSuggest(
+      this.app,
+      input,
+      () => kind === "folders" ? this.folderCache : this.templateCache,
+      (force) => this.refreshPathCache(kind, force)
+    );
     suggest.onSelect((item) => {
       input.value = item;
       onChange(item);
     });
-    input.addEventListener("focus", () => suggest.open());
-    input.addEventListener("click", () => suggest.open());
+    const openWithRefresh = () => {
+      suggest.open();
+      void this.refreshPathCache(kind).then((refreshed) => {
+        if (refreshed && input.isConnected && document.activeElement === input) {
+          suggest.open();
+        }
+      });
+    };
+    input.addEventListener("focus", openWithRefresh);
+    input.addEventListener("click", openWithRefresh);
     return input;
+  }
+  destroy() {
+    for (const ref of this.vaultEventRefs)
+      this.app.vault.offref(ref);
+    this.vaultEventRefs = [];
+    this.cacheRefreshes.clear();
+    super.destroy();
+  }
+  markCachesDirty() {
+    this.folderCacheDirty = true;
+    this.templateCacheDirty = true;
+  }
+  removeCachedPath(path) {
+    const normalized = normalizeVaultPath(path);
+    this.folderCache.delete(normalized);
+    this.templateCache.delete(normalized.replace(/\.md$/i, ""));
+    for (const folder of [...this.folderCache]) {
+      if (folder.startsWith(`${normalized}/`))
+        this.folderCache.delete(folder);
+    }
+    for (const template of [...this.templateCache]) {
+      if (template.startsWith(`${normalized}/`))
+        this.templateCache.delete(template);
+    }
+  }
+  refreshPathCache(kind, force = false) {
+    const dirty = kind === "folders" ? this.folderCacheDirty : this.templateCacheDirty;
+    const updatedAt = kind === "folders" ? this.folderCacheUpdatedAt : this.templateCacheUpdatedAt;
+    const age = Date.now() - updatedAt;
+    if (!force && !dirty && age < this.cacheTtl)
+      return Promise.resolve(false);
+    if (force && !dirty && age < this.missRefreshInterval)
+      return Promise.resolve(false);
+    const existing = this.cacheRefreshes.get(kind);
+    if (existing)
+      return existing;
+    const refresh = Promise.resolve().then(() => {
+      if (kind === "folders") {
+        this.folderCache = new Set(
+          this.app.vault.getAllLoadedFiles().filter((file) => file instanceof import_obsidian26.TFolder && !!file.path).map((folder) => folder.path)
+        );
+        this.folderCacheDirty = false;
+        this.folderCacheUpdatedAt = Date.now();
+      } else {
+        this.templateCache = new Set(
+          this.app.vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, ""))
+        );
+        this.templateCacheDirty = false;
+        this.templateCacheUpdatedAt = Date.now();
+      }
+      return true;
+    }).finally(() => {
+      this.cacheRefreshes.delete(kind);
+    });
+    this.cacheRefreshes.set(kind, refresh);
+    return refresh;
   }
   async saveDraft(draft) {
     const rulesByFolder = /* @__PURE__ */ new Map();
@@ -5681,18 +5778,23 @@ var FolderTemplatesComponent = class extends BaseComponent {
   }
 };
 var PathInputSuggest = class extends import_obsidian26.AbstractInputSuggest {
-  constructor(app, inputEl, values) {
+  constructor(app, inputEl, getValues, refreshCache) {
     super(app, inputEl);
-    this.values = values;
+    this.inputEl = inputEl;
+    this.getValues = getValues;
+    this.refreshCache = refreshCache;
     this.limit = 20;
   }
   getSuggestions(query) {
-    const normalized = normalizeVaultPath(query).toLowerCase();
-    return this.values.filter((value) => !normalized || value.toLowerCase().includes(normalized)).sort((a, b) => {
-      const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
-      const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
-      return aStarts - bStarts || a.localeCompare(b);
-    });
+    const matches = matchPathSuggestions(this.getValues(), query);
+    if (query.trim() && matches.length === 0) {
+      void this.refreshCache(true).then((refreshed) => {
+        if (refreshed && this.inputEl.isConnected && this.inputEl.value === query) {
+          this.open();
+        }
+      });
+    }
+    return matches;
   }
   renderSuggestion(value, el) {
     el.setText(value);
