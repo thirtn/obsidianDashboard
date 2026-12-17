@@ -5614,13 +5614,15 @@ var FolderTemplatesComponent = class extends BaseComponent {
       draft.rules.forEach((rule, index) => {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
         const folderField = row.createDiv("dashboard-folder-template-rule-field");
-        folderField.createEl("label", { text: "\u76EE\u6807\u6587\u4EF6\u5939" });
+        if (index === 0)
+          folderField.createEl("label", { text: "\u76EE\u6807\u6587\u4EF6\u5939" });
         this.createPathInput(folderField, "folders", rule.folder, "\u8F93\u5165\u6587\u4EF6\u5939", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "\u2192", cls: "dashboard-folder-template-arrow" });
         const templateField = row.createDiv("dashboard-folder-template-rule-field");
-        templateField.createEl("label", { text: "\u6A21\u677F\u6587\u4EF6" });
+        if (index === 0)
+          templateField.createEl("label", { text: "\u6A21\u677F\u6587\u4EF6" });
         this.createPathInput(
           templateField,
           "templates",

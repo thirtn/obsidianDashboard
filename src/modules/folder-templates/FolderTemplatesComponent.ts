@@ -109,13 +109,13 @@ export class FolderTemplatesComponent extends BaseComponent {
       draft.rules.forEach((rule, index) => {
         const row = rulesEl.createDiv("dashboard-folder-template-rule-row");
         const folderField = row.createDiv("dashboard-folder-template-rule-field");
-        folderField.createEl("label", { text: "目标文件夹" });
+        if (index === 0) folderField.createEl("label", { text: "目标文件夹" });
         this.createPathInput(folderField, "folders", rule.folder, "输入文件夹", (value) => {
           rule.folder = value;
         });
         row.createEl("span", { text: "→", cls: "dashboard-folder-template-arrow" });
         const templateField = row.createDiv("dashboard-folder-template-rule-field");
-        templateField.createEl("label", { text: "模板文件" });
+        if (index === 0) templateField.createEl("label", { text: "模板文件" });
         this.createPathInput(
           templateField,
           "templates",
