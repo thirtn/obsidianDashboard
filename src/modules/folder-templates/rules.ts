@@ -90,3 +90,19 @@ export function replaceFrontmatterTitle(
     `# ${nextTitle}`
   );
 }
+
+export function updateFrontmatterUpdated(content: string, date = new Date()): string {
+  if (content.includes("{{date") || content.includes("{{title}}")) return content;
+
+  const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!frontmatter) return content;
+
+  const updatedLine = /^updated:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*/m;
+  if (!updatedLine.test(frontmatter[1])) return content;
+
+  const fields = frontmatter[1].replace(
+    updatedLine,
+    `updated: ${formatMomentDate(date, "YYYY-MM-DD")}`
+  );
+  return content.replace(frontmatter[0], `---\n${fields}\n---`);
+}

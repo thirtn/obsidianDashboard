@@ -5518,6 +5518,23 @@ ${fields}
     `# ${nextTitle}`
   );
 }
+function updateFrontmatterUpdated(content, date = /* @__PURE__ */ new Date()) {
+  if (content.includes("{{date") || content.includes("{{title}}"))
+    return content;
+  const frontmatter = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!frontmatter)
+    return content;
+  const updatedLine = /^updated:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*/m;
+  if (!updatedLine.test(frontmatter[1]))
+    return content;
+  const fields = frontmatter[1].replace(
+    updatedLine,
+    `updated: ${formatMomentDate(date, "YYYY-MM-DD")}`
+  );
+  return content.replace(frontmatter[0], `---
+${fields}
+---`);
+}
 
 // src/modules/folder-templates/FolderTemplatesComponent.ts
 var FolderTemplatesComponent = class extends BaseComponent {
@@ -6505,6 +6522,7 @@ var FolderTemplateService = class {
     const oldTitle = oldPath.split("/").pop().replace(/\.md$/i, "");
     if (!oldTitle || oldTitle === file.basename)
       return;
+    this.processing.add(file.path);
     try {
       await this.app.vault.process(
         file,
@@ -6513,6 +6531,35 @@ var FolderTemplateService = class {
     } catch (error) {
       if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile) {
         new import_obsidian32.Notice(`\u540C\u6B65\u91CD\u547D\u540D\u6807\u9898\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } finally {
+      this.processing.delete(file.path);
+    }
+  }
+  async handleModify(file) {
+    const settings = this.getSettings();
+    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian32.TFile) || file.extension !== "md") {
+      return;
+    }
+    const reportDirectories = Object.values(settings.reportConfigs).map((config) => config.directory);
+    if (isReportDirectoryPath(file.path, reportDirectories) || this.processing.has(file.path)) {
+      return;
+    }
+    try {
+      const current = await this.app.vault.read(file);
+      const next = updateFrontmatterUpdated(current);
+      if (next === current || !(this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile)) {
+        return;
+      }
+      this.processing.add(file.path);
+      try {
+        await this.app.vault.process(file, (content) => updateFrontmatterUpdated(content));
+      } finally {
+        this.processing.delete(file.path);
+      }
+    } catch (error) {
+      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile) {
+        new import_obsidian32.Notice(`\u66F4\u65B0\u4FEE\u6539\u65F6\u95F4\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
@@ -6542,6 +6589,9 @@ var LLMWikiDashboardPlugin = class extends import_obsidian33.Plugin {
       }));
       this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
         void this.folderTemplateService.handleRename(file, oldPath);
+      }));
+      this.registerEvent(this.app.vault.on("modify", (file) => {
+        void this.folderTemplateService.handleModify(file);
       }));
       if (this.settings.openOnStartup)
         this.activateView();

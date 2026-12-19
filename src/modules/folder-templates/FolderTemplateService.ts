@@ -6,6 +6,7 @@ import {
   normalizeVaultPath,
   replaceFrontmatterTitle,
   renderFolderTemplate,
+  updateFrontmatterUpdated,
 } from "./rules";
 
 export class FolderTemplateService {
@@ -69,6 +70,7 @@ export class FolderTemplateService {
     const oldTitle = oldPath.split("/").pop()!.replace(/\.md$/i, "");
     if (!oldTitle || oldTitle === file.basename) return;
 
+    this.processing.add(file.path);
     try {
       await this.app.vault.process(file, (current) =>
         replaceFrontmatterTitle(current, oldTitle, file.basename)
@@ -76,6 +78,39 @@ export class FolderTemplateService {
     } catch (error) {
       if (this.app.vault.getAbstractFileByPath(file.path) instanceof TFile) {
         new Notice(`同步重命名标题失败: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } finally {
+      this.processing.delete(file.path);
+    }
+  }
+
+  async handleModify(file: TAbstractFile): Promise<void> {
+    const settings = this.getSettings();
+    if (!settings.folderTemplatesEnabled || !(file instanceof TFile) || file.extension !== "md") {
+      return;
+    }
+
+    const reportDirectories = Object.values(settings.reportConfigs).map((config) => config.directory);
+    if (isReportDirectoryPath(file.path, reportDirectories) || this.processing.has(file.path)) {
+      return;
+    }
+
+    try {
+      const current = await this.app.vault.read(file);
+      const next = updateFrontmatterUpdated(current);
+      if (next === current || !(this.app.vault.getAbstractFileByPath(file.path) instanceof TFile)) {
+        return;
+      }
+
+      this.processing.add(file.path);
+      try {
+        await this.app.vault.process(file, (content) => updateFrontmatterUpdated(content));
+      } finally {
+        this.processing.delete(file.path);
+      }
+    } catch (error) {
+      if (this.app.vault.getAbstractFileByPath(file.path) instanceof TFile) {
+        new Notice(`更新修改时间失败: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
