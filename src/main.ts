@@ -6,14 +6,17 @@ import { renderFileStatsSettings } from "./modules/file-stats/settings";
 import { renderReportSettings } from "./modules/heatmap/settings";
 import { renderGitSettings } from "./modules/git-sync/settings";
 import { FolderTemplateService } from "./modules/folder-templates/FolderTemplateService";
+import { FileExplorerSortService } from "./modules/folder-sort/FileExplorerSortService";
 
 export default class LLMWikiDashboardPlugin extends Plugin {
   settings!: DashboardSettings;
   private folderTemplateService!: FolderTemplateService;
+  private fileExplorerSortService!: FileExplorerSortService;
 
   async onload() {
     await this.loadSettings();
     this.folderTemplateService = new FolderTemplateService(this.app, () => this.settings);
+    this.fileExplorerSortService = new FileExplorerSortService(this.app, () => this.settings);
 
     this.registerView(DASHBOARD_VIEW_TYPE, (leaf) =>
       new DashboardView(leaf, this.settings, this.saveSettings.bind(this))
@@ -33,20 +36,33 @@ export default class LLMWikiDashboardPlugin extends Plugin {
 
     // Wait until initial vault loading finishes so existing files are not treated as new notes.
     this.app.workspace.onLayoutReady(() => {
+      this.fileExplorerSortService.start();
       this.registerEvent(this.app.vault.on("create", (file) => {
         void this.folderTemplateService.handleCreate(file);
+        this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
         void this.folderTemplateService.handleRename(file, oldPath);
+        this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.vault.on("modify", (file) => {
         void this.folderTemplateService.handleModify(file);
+      }));
+      this.registerEvent(this.app.vault.on("delete", () => {
+        this.fileExplorerSortService.scheduleSort();
+      }));
+      this.registerEvent(this.app.metadataCache.on("changed", () => {
+        this.fileExplorerSortService.scheduleSort();
+      }));
+      this.registerEvent(this.app.workspace.on("layout-change", () => {
+        this.fileExplorerSortService.scheduleSort();
       }));
       if (this.settings.openOnStartup) this.activateView();
     });
   }
 
   async onunload() {
+    this.fileExplorerSortService.stop();
     this.app.workspace.detachLeavesOfType(DASHBOARD_VIEW_TYPE);
   }
 
@@ -110,6 +126,7 @@ export default class LLMWikiDashboardPlugin extends Plugin {
   async saveSettings(settings?: DashboardSettings) {
     if (settings) this.settings = settings;
     await this.saveData(this.settings);
+    this.fileExplorerSortService.scheduleSort();
 
     // Propagate to all open views
     this.app.workspace.getLeavesOfType(DASHBOARD_VIEW_TYPE).forEach((leaf) => {

@@ -22,7 +22,7 @@ __export(main_exports, {
   default: () => LLMWikiDashboardPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian34 = require("obsidian");
+var import_obsidian35 = require("obsidian");
 
 // src/modules/heatmap/types.ts
 var REPORT_LABELS = {
@@ -5871,15 +5871,6 @@ function sortByProperty(entries, direction) {
     return compareNames(a.name, b.name);
   });
 }
-function formatSortValue(value) {
-  if (value == null || value === "")
-    return "\u7F3A\u5C11\u5C5E\u6027";
-  if (Array.isArray(value))
-    return value.join("\u3001");
-  if (typeof value === "object")
-    return JSON.stringify(value);
-  return String(value);
-}
 function compareNames(a, b) {
   return a.localeCompare(b, "zh-CN", { numeric: true, sensitivity: "base" });
 }
@@ -5929,21 +5920,8 @@ function parseValue(value, kind) {
 // src/modules/folder-sort/FolderSortComponent.ts
 var FolderSortComponent = class extends BaseComponent {
   constructor(app, settings, onSettingsChange) {
-    var _a, _b, _c;
     super(app, settings);
     this.onSettingsChange = onSettingsChange;
-    this.listTitleEl = null;
-    this.listEl = null;
-    this.vaultRefs = [];
-    this.metadataRef = null;
-    this.refreshTimer = null;
-    this.selectedFolder = normalizeFolderPath((_c = (_b = (_a = settings.folderSortRules) == null ? void 0 : _a[0]) == null ? void 0 : _b.folder) != null ? _c : "");
-    this.vaultRefs = [
-      app.vault.on("create", () => this.scheduleRefresh()),
-      app.vault.on("delete", () => this.scheduleRefresh()),
-      app.vault.on("rename", () => this.scheduleRefresh())
-    ];
-    this.metadataRef = app.metadataCache.on("changed", () => this.scheduleRefresh());
   }
   get id() {
     return "folder-sort";
@@ -5961,19 +5939,11 @@ var FolderSortComponent = class extends BaseComponent {
       cls: "dashboard-module-badge"
     });
     const body = mod.createDiv("dashboard-module-body dashboard-folder-sort-editor");
-    const viewerField = body.createDiv("dashboard-folder-sort-field");
-    viewerField.createEl("label", { text: "\u67E5\u770B\u6587\u4EF6\u5939" });
-    this.createPathInput(
-      viewerField,
-      () => this.getFolderPaths(),
-      this.selectedFolder,
-      "\u8F93\u5165\u6587\u4EF6\u5939\uFF0C\u7559\u7A7A\u67E5\u770B\u6839\u76EE\u5F55",
-      (value) => {
-        this.selectedFolder = normalizeFolderPath(value);
-        this.scheduleRefresh();
-      }
-    );
-    body.createEl("h3", { text: "\u6392\u5E8F\u89C4\u5219" });
+    body.createEl("h3", { text: "\u5DE6\u4FA7\u6587\u4EF6\u5217\u8868\u6392\u5E8F\u89C4\u5219" });
+    body.createDiv({
+      text: "\u672A\u914D\u7F6E\u89C4\u5219\u7684\u6587\u4EF6\u5939\u6309\u6587\u4EF6\u540D\u6392\u5E8F\uFF1B\u65B0\u589E\u89C4\u5219\u9ED8\u8BA4\u5012\u5E8F\u3002",
+      cls: "dashboard-field-hint"
+    });
     const propertyNames = this.getPropertyNames();
     const draftRules = ((_c = this.settings.folderSortRules) != null ? _c : []).map((rule) => ({ ...rule }));
     const rulesEl = body.createDiv("dashboard-folder-sort-rules");
@@ -5981,7 +5951,7 @@ var FolderSortComponent = class extends BaseComponent {
       rulesEl.empty();
       if (draftRules.length === 0) {
         rulesEl.createDiv({
-          text: "\u6682\u65E0\u89C4\u5219\uFF0C\u6587\u4EF6\u5939\u9ED8\u8BA4\u6309\u6587\u4EF6\u540D\u5347\u5E8F\u6392\u5217\u3002",
+          text: "\u6682\u65E0\u89C4\u5219\uFF0C\u6240\u6709\u6587\u4EF6\u5939\u6309\u6587\u4EF6\u540D\u5347\u5E8F\u6392\u5217\u3002",
           cls: "dashboard-empty"
         });
         return;
@@ -5993,15 +5963,10 @@ var FolderSortComponent = class extends BaseComponent {
           folderField.createEl("label", { text: "\u6587\u4EF6\u5939\u540D" });
         this.createPathInput(
           folderField,
-          () => this.getFolderPaths(),
           rule.folder,
           "\u8F93\u5165\u6587\u4EF6\u5939",
           (value) => {
             rule.folder = value;
-            if (rule.property) {
-              this.selectedFolder = normalizeFolderPath(value);
-              this.scheduleRefresh();
-            }
           }
         );
         row.createEl("span", { text: "\u2192", cls: "dashboard-folder-sort-arrow" });
@@ -6025,7 +5990,6 @@ var FolderSortComponent = class extends BaseComponent {
         propertySelect.addEventListener("change", () => {
           rule.property = propertySelect.value;
           if (normalizeFolderPath(rule.folder) && rule.property) {
-            this.selectedFolder = normalizeFolderPath(rule.folder);
             void this.saveRules(draftRules);
           }
         });
@@ -6037,7 +6001,6 @@ var FolderSortComponent = class extends BaseComponent {
         directionBtn.addEventListener("click", async () => {
           rule.direction = rule.direction === "desc" ? "asc" : "desc";
           directionBtn.textContent = rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F";
-          this.selectedFolder = normalizeFolderPath(rule.folder);
           await this.saveRules(draftRules);
         });
         const removeBtn = row.createEl("button", {
@@ -6061,11 +6024,6 @@ var FolderSortComponent = class extends BaseComponent {
       draftRules.push({ folder: "", property: "", direction: "desc" });
       renderRules();
     });
-    const listTitle = body.createDiv({ cls: "dashboard-folder-sort-list-title" });
-    const list = body.createDiv({ cls: "dashboard-folder-sort-list" });
-    this.listTitleEl = listTitle;
-    this.listEl = list;
-    this.renderFileList();
     body.addEventListener("focusout", () => {
       setTimeout(() => {
         if (!body.isConnected || body.contains(document.activeElement))
@@ -6074,75 +6032,7 @@ var FolderSortComponent = class extends BaseComponent {
       }, 0);
     });
   }
-  destroy() {
-    for (const ref of this.vaultRefs)
-      this.app.vault.offref(ref);
-    if (this.metadataRef)
-      this.app.metadataCache.offref(this.metadataRef);
-    this.vaultRefs = [];
-    this.metadataRef = null;
-    if (this.refreshTimer)
-      clearTimeout(this.refreshTimer);
-    super.destroy();
-  }
-  scheduleRefresh() {
-    if (this.refreshTimer)
-      clearTimeout(this.refreshTimer);
-    this.refreshTimer = setTimeout(() => {
-      var _a;
-      if ((_a = this.listEl) == null ? void 0 : _a.isConnected)
-        this.renderFileList();
-    }, 300);
-  }
-  renderFileList() {
-    var _a;
-    if (!this.listEl || !this.listTitleEl)
-      return;
-    this.listEl.empty();
-    const folder = normalizeFolderPath(this.selectedFolder);
-    const files = this.app.vault.getMarkdownFiles().filter(
-      (file) => {
-        var _a2, _b;
-        return normalizeFolderPath((_b = (_a2 = file.parent) == null ? void 0 : _a2.path) != null ? _b : "") === folder;
-      }
-    );
-    const rule = findFolderSortRule(folder, (_a = this.settings.folderSortRules) != null ? _a : []);
-    const entries = files.map((file) => {
-      var _a2, _b;
-      return {
-        path: file.path,
-        name: file.basename,
-        value: rule ? (_b = (_a2 = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _a2.frontmatter) == null ? void 0 : _b[rule.property] : null
-      };
-    });
-    const sorted = rule ? sortByProperty(entries, rule.direction) : sortByFileName(entries);
-    const folderLabel = folder || "Vault \u6839\u76EE\u5F55";
-    const modeLabel = rule ? `${rule.property} \xB7 ${rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F"}` : "\u6587\u4EF6\u540D\u5347\u5E8F";
-    this.listTitleEl.setText(`${folderLabel} \xB7 ${modeLabel} \xB7 ${sorted.length} \u4E2A\u6587\u4EF6`);
-    if (sorted.length === 0) {
-      this.listEl.createDiv({ text: "\u8BE5\u6587\u4EF6\u5939\u6682\u65E0 Markdown \u6587\u4EF6", cls: "dashboard-empty" });
-      return;
-    }
-    for (const entry of sorted) {
-      const row = this.listEl.createEl("button", {
-        cls: "dashboard-folder-sort-file-row",
-        attr: { type: "button", title: entry.path }
-      });
-      row.createEl("span", { text: entry.name, cls: "dashboard-folder-sort-file-name" });
-      if (rule) {
-        row.createEl("span", {
-          text: formatSortValue(entry.value),
-          cls: "dashboard-folder-sort-file-value"
-        });
-      }
-      row.addEventListener("click", () => {
-        const file = this.app.vault.getAbstractFileByPath(entry.path);
-        if (file instanceof import_obsidian27.TFile)
-          void this.app.workspace.getLeaf(false).openFile(file);
-      });
-    }
-  }
-  createPathInput(parent, getValues, value, placeholder, onChange) {
+  createPathInput(parent, value, placeholder, onChange) {
     const wrap = parent.createDiv("dashboard-folder-sort-path-field");
     const input = wrap.createEl("input", {
       type: "text",
@@ -6153,7 +6043,7 @@ var FolderSortComponent = class extends BaseComponent {
     });
     input.value = value;
     input.addEventListener("input", () => onChange(input.value));
-    const suggest = new FolderSortPathSuggest(this.app, input, getValues);
+    const suggest = new FolderSortPathSuggest(this.app, input, () => this.getFolderPaths());
     suggest.onSelect((item) => {
       input.value = item;
       onChange(item);
@@ -6196,9 +6086,6 @@ var FolderSortComponent = class extends BaseComponent {
     const next = [...unique.values()];
     if (JSON.stringify(next) === JSON.stringify((_a = this.settings.folderSortRules) != null ? _a : []))
       return;
-    if (!this.selectedFolder && next.length > 0) {
-      this.selectedFolder = next[0].folder;
-    }
     try {
       await this.onSettingsChange({ ...this.settings, folderSortRules: next });
     } catch (error) {
@@ -6978,11 +6865,122 @@ var FolderTemplateService = class {
   }
 };
 
+// src/modules/folder-sort/FileExplorerSortService.ts
+var import_obsidian34 = require("obsidian");
+var FileExplorerSortService = class {
+  constructor(app, getSettings) {
+    this.app = app;
+    this.getSettings = getSettings;
+    this.observer = null;
+    this.sortTimer = null;
+  }
+  start() {
+    if (this.observer || !document.body)
+      return;
+    this.observer = new MutationObserver((mutations) => {
+      if (mutations.some((mutation) => this.touchesFileExplorer(mutation))) {
+        this.scheduleSort();
+      }
+    });
+    this.observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "data-path"]
+    });
+    this.scheduleSort();
+  }
+  stop() {
+    var _a;
+    (_a = this.observer) == null ? void 0 : _a.disconnect();
+    this.observer = null;
+    if (this.sortTimer)
+      clearTimeout(this.sortTimer);
+    this.sortTimer = null;
+  }
+  scheduleSort() {
+    if (this.sortTimer)
+      clearTimeout(this.sortTimer);
+    this.sortTimer = setTimeout(() => {
+      this.sortTimer = null;
+      this.sortFileExplorer();
+    }, 60);
+  }
+  touchesFileExplorer(mutation) {
+    const target = mutation.target instanceof Element ? mutation.target : null;
+    if (target == null ? void 0 : target.closest(".nav-files-container"))
+      return true;
+    return Array.from(mutation.addedNodes).some(
+      (node) => node instanceof Element && (node.matches(".nav-files-container") || !!node.querySelector(".nav-files-container"))
+    );
+  }
+  sortFileExplorer() {
+    var _a;
+    const rules = (_a = this.getSettings().folderSortRules) != null ? _a : [];
+    document.querySelectorAll(".nav-files-container").forEach((container) => {
+      container.querySelectorAll(".nav-folder").forEach((folderEl) => {
+        var _a2, _b, _c;
+        const childrenEl = folderEl.querySelector(":scope > .nav-folder-children");
+        if (!childrenEl)
+          return;
+        const folderPath = folderEl.classList.contains("mod-root") ? "" : normalizeFolderPath(
+          (_b = (_a2 = folderEl.querySelector(":scope > .nav-folder-title")) == null ? void 0 : _a2.dataset.path) != null ? _b : ""
+        );
+        const rule = findFolderSortRule(folderPath, rules);
+        const children = Array.from(childrenEl.children);
+        const fileSlots = [];
+        const entries = children.flatMap((child, index) => {
+          var _a3, _b2, _c2, _d, _e;
+          if (!child.classList.contains("nav-file"))
+            return [];
+          const path = (_a3 = child.querySelector(".nav-file-title")) == null ? void 0 : _a3.dataset.path;
+          if (!path)
+            return [];
+          const file = this.app.vault.getAbstractFileByPath(path);
+          const isNote = file instanceof import_obsidian34.TFile;
+          fileSlots.push(index);
+          return [{
+            path,
+            name: isNote && file.extension === "md" ? file.basename : (_c2 = (_b2 = file == null ? void 0 : file.name) != null ? _b2 : path.split("/").pop()) != null ? _c2 : path,
+            value: isNote && rule ? (_e = (_d = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _d.frontmatter) == null ? void 0 : _e[rule.property] : null
+          }];
+        });
+        if (entries.length < 2)
+          return;
+        const sorted = rule ? sortByProperty(entries, rule.direction) : sortByFileName(entries);
+        const desired = [...children];
+        const nodesByPath = new Map(
+          fileSlots.map((slot) => {
+            var _a3;
+            const node = children[slot];
+            const path = (_a3 = node.querySelector(".nav-file-title")) == null ? void 0 : _a3.dataset.path;
+            return [path != null ? path : "", node];
+          })
+        );
+        fileSlots.forEach((slot, index) => {
+          const entry = sorted[index];
+          const node = nodesByPath.get(entry.path);
+          if (node)
+            desired[slot] = node;
+        });
+        if (desired.every((node, index) => node === children[index]))
+          return;
+        const scrollEl = childrenEl.closest(".nav-files-container");
+        const scrollTop = (_c = scrollEl == null ? void 0 : scrollEl.scrollTop) != null ? _c : 0;
+        desired.forEach((node) => childrenEl.appendChild(node));
+        if (scrollEl)
+          scrollEl.scrollTop = scrollTop;
+      });
+    });
+  }
+};
+
 // src/main.ts
-var LLMWikiDashboardPlugin = class extends import_obsidian34.Plugin {
+var LLMWikiDashboardPlugin = class extends import_obsidian35.Plugin {
   async onload() {
     await this.loadSettings();
     this.folderTemplateService = new FolderTemplateService(this.app, () => this.settings);
+    this.fileExplorerSortService = new FileExplorerSortService(this.app, () => this.settings);
     this.registerView(
       DASHBOARD_VIEW_TYPE,
       (leaf) => new DashboardView(leaf, this.settings, this.saveSettings.bind(this))
@@ -6997,20 +6995,33 @@ var LLMWikiDashboardPlugin = class extends import_obsidian34.Plugin {
     });
     this.addSettingTab(new DashboardSettingTab(this.app, this));
     this.app.workspace.onLayoutReady(() => {
+      this.fileExplorerSortService.start();
       this.registerEvent(this.app.vault.on("create", (file) => {
         void this.folderTemplateService.handleCreate(file);
+        this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
         void this.folderTemplateService.handleRename(file, oldPath);
+        this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.vault.on("modify", (file) => {
         void this.folderTemplateService.handleModify(file);
+      }));
+      this.registerEvent(this.app.vault.on("delete", () => {
+        this.fileExplorerSortService.scheduleSort();
+      }));
+      this.registerEvent(this.app.metadataCache.on("changed", () => {
+        this.fileExplorerSortService.scheduleSort();
+      }));
+      this.registerEvent(this.app.workspace.on("layout-change", () => {
+        this.fileExplorerSortService.scheduleSort();
       }));
       if (this.settings.openOnStartup)
         this.activateView();
     });
   }
   async onunload() {
+    this.fileExplorerSortService.stop();
     this.app.workspace.detachLeavesOfType(DASHBOARD_VIEW_TYPE);
   }
   async activateView() {
@@ -7067,6 +7078,7 @@ var LLMWikiDashboardPlugin = class extends import_obsidian34.Plugin {
     if (settings)
       this.settings = settings;
     await this.saveData(this.settings);
+    this.fileExplorerSortService.scheduleSort();
     this.app.workspace.getLeavesOfType(DASHBOARD_VIEW_TYPE).forEach((leaf) => {
       const view = leaf.view;
       if (view instanceof DashboardView) {
@@ -7075,7 +7087,7 @@ var LLMWikiDashboardPlugin = class extends import_obsidian34.Plugin {
     });
   }
 };
-var DashboardSettingTab = class extends import_obsidian34.PluginSettingTab {
+var DashboardSettingTab = class extends import_obsidian35.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -7088,21 +7100,21 @@ var DashboardSettingTab = class extends import_obsidian34.PluginSettingTab {
       settings: this.plugin.settings,
       saveSettings: () => this.plugin.saveSettings()
     };
-    const s1 = new import_obsidian34.Setting(containerEl).setName("\u6807\u7B7E\u9875\u6807\u9898").setDesc("\u81EA\u5B9A\u4E49 Dashboard \u6807\u7B7E\u9875\u663E\u793A\u7684\u540D\u79F0\uFF0C\u53EF\u968F\u65F6\u4FEE\u6539").addText(
+    const s1 = new import_obsidian35.Setting(containerEl).setName("\u6807\u7B7E\u9875\u6807\u9898").setDesc("\u81EA\u5B9A\u4E49 Dashboard \u6807\u7B7E\u9875\u663E\u793A\u7684\u540D\u79F0\uFF0C\u53EF\u968F\u65F6\u4FEE\u6539").addText(
       (text) => text.setPlaceholder("Dashboard").setValue(this.plugin.settings.dashboardTitle).onChange(async (value) => {
         this.plugin.settings.dashboardTitle = value.trim() || "Dashboard";
         await this.plugin.saveSettings();
       })
     );
     this.addExampleHint(s1, "Dashboard");
-    const s2 = new import_obsidian34.Setting(containerEl).setName("\u6807\u7B7E\u9875\u63CF\u8FF0").setDesc("\u663E\u793A\u5728\u6807\u7B7E\u9875\u6807\u9898\u4E0B\u65B9\u7684\u63CF\u8FF0\u6587\u5B57").addText(
+    const s2 = new import_obsidian35.Setting(containerEl).setName("\u6807\u7B7E\u9875\u63CF\u8FF0").setDesc("\u663E\u793A\u5728\u6807\u7B7E\u9875\u6807\u9898\u4E0B\u65B9\u7684\u63CF\u8FF0\u6587\u5B57").addText(
       (text) => text.setPlaceholder("\u79B9\u601D\u5929\u4E0B\u6709\u6EBA\u8005\uFF0C\u7531\u5DF1\u6EBA\u4E4B\u4E5F").setValue(this.plugin.settings.dashboardDesc).onChange(async (value) => {
         this.plugin.settings.dashboardDesc = value.trim();
         await this.plugin.saveSettings();
       })
     );
     this.addExampleHint(s2, "\u79B9\u601D\u5929\u4E0B\u6709\u6EBA\u8005\uFF0C\u7531\u5DF1\u6EBA\u4E4B\u4E5F");
-    new import_obsidian34.Setting(containerEl).setName("\u542F\u52A8\u65F6\u81EA\u52A8\u6253\u5F00 Dashboard").setDesc("Obsidian \u542F\u52A8\u3001\u5E03\u5C40\u5C31\u7EEA\u540E\u81EA\u52A8\u6253\u5F00 Dashboard \u9762\u677F").addToggle(
+    new import_obsidian35.Setting(containerEl).setName("\u542F\u52A8\u65F6\u81EA\u52A8\u6253\u5F00 Dashboard").setDesc("Obsidian \u542F\u52A8\u3001\u5E03\u5C40\u5C31\u7EEA\u540E\u81EA\u52A8\u6253\u5F00 Dashboard \u9762\u677F").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.openOnStartup).onChange(async (value) => {
         this.plugin.settings.openOnStartup = value;
         await this.plugin.saveSettings();
@@ -7114,7 +7126,7 @@ var DashboardSettingTab = class extends import_obsidian34.PluginSettingTab {
       cls: "dashboard-field-hint"
     });
     for (const mid of MODULE_IDS) {
-      new import_obsidian34.Setting(containerEl).setName(MODULE_LABELS[mid]).addToggle(
+      new import_obsidian35.Setting(containerEl).setName(MODULE_LABELS[mid]).addToggle(
         (toggle) => {
           var _a;
           return toggle.setValue(((_a = this.plugin.settings.moduleVisibility) == null ? void 0 : _a[mid]) !== false).onChange(async (value) => {
