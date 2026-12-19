@@ -5998,6 +5998,10 @@ var FolderSortComponent = class extends BaseComponent {
           "\u8F93\u5165\u6587\u4EF6\u5939",
           (value) => {
             rule.folder = value;
+            if (rule.property) {
+              this.selectedFolder = normalizeFolderPath(value);
+              this.scheduleRefresh();
+            }
           }
         );
         row.createEl("span", { text: "\u2192", cls: "dashboard-folder-sort-arrow" });
@@ -6020,6 +6024,10 @@ var FolderSortComponent = class extends BaseComponent {
         propertySelect.value = rule.property;
         propertySelect.addEventListener("change", () => {
           rule.property = propertySelect.value;
+          if (normalizeFolderPath(rule.folder) && rule.property) {
+            this.selectedFolder = normalizeFolderPath(rule.folder);
+            void this.saveRules(draftRules);
+          }
         });
         const directionBtn = row.createEl("button", {
           text: rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F",
@@ -6188,6 +6196,9 @@ var FolderSortComponent = class extends BaseComponent {
     const next = [...unique.values()];
     if (JSON.stringify(next) === JSON.stringify((_a = this.settings.folderSortRules) != null ? _a : []))
       return;
+    if (!this.selectedFolder && next.length > 0) {
+      this.selectedFolder = next[0].folder;
+    }
     try {
       await this.onSettingsChange({ ...this.settings, folderSortRules: next });
     } catch (error) {

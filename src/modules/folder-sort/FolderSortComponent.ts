@@ -88,6 +88,10 @@ export class FolderSortComponent extends BaseComponent {
           "输入文件夹",
           (value) => {
             rule.folder = value;
+            if (rule.property) {
+              this.selectedFolder = normalizeFolderPath(value);
+              this.scheduleRefresh();
+            }
           }
         );
 
@@ -110,6 +114,10 @@ export class FolderSortComponent extends BaseComponent {
         propertySelect.value = rule.property;
         propertySelect.addEventListener("change", () => {
           rule.property = propertySelect.value;
+          if (normalizeFolderPath(rule.folder) && rule.property) {
+            this.selectedFolder = normalizeFolderPath(rule.folder);
+            void this.saveRules(draftRules);
+          }
         });
 
         const directionBtn = row.createEl("button", {
@@ -288,6 +296,9 @@ export class FolderSortComponent extends BaseComponent {
     }
     const next = [...unique.values()];
     if (JSON.stringify(next) === JSON.stringify(this.settings.folderSortRules ?? [])) return;
+    if (!this.selectedFolder && next.length > 0) {
+      this.selectedFolder = next[0].folder;
+    }
 
     try {
       await this.onSettingsChange({ ...this.settings, folderSortRules: next });
