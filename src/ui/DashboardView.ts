@@ -23,6 +23,7 @@ import { PluginManageComponent } from "../modules/plugin-manage/PluginManageComp
 import { VoiceTranscriptionComponent } from "../modules/voice-transcription/VoiceTranscriptionComponent";
 import { LargeFilesComponent } from "../modules/large-files/LargeFilesComponent";
 import { FolderTemplatesComponent } from "../modules/folder-templates/FolderTemplatesComponent";
+import { FolderSortComponent } from "../modules/folder-sort/FolderSortComponent";
 
 export const DASHBOARD_VIEW_TYPE = "yy-obsidian-dashboard";
 
@@ -54,6 +55,7 @@ export class DashboardView extends ItemView {
   private voiceTranscriptionComponent!: VoiceTranscriptionComponent;
   private largeFilesComponent!: LargeFilesComponent;
   private folderTemplatesComponent!: FolderTemplatesComponent;
+  private folderSortComponent!: FolderSortComponent;
 
   // Component map by ID (for moduleOrder lookup)
   private components: Record<string, BaseComponent> = {};
@@ -133,6 +135,10 @@ export class DashboardView extends ItemView {
       this.app, settings,
       async (s) => { await this.onSettingsChange(s); }
     );
+    this.folderSortComponent = new FolderSortComponent(
+      this.app, settings,
+      async (s) => { await this.onSettingsChange(s); }
+    );
 
     // Build component map
     this.components = {
@@ -150,6 +156,7 @@ export class DashboardView extends ItemView {
       "voice-transcription": this.voiceTranscriptionComponent,
       "large-files": this.largeFilesComponent,
       "folder-templates": this.folderTemplatesComponent,
+      "folder-sort": this.folderSortComponent,
     };
   }
 

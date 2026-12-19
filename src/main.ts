@@ -84,6 +84,9 @@ export default class LLMWikiDashboardPlugin extends Plugin {
     if (!Array.isArray(this.settings.folderTemplateRules)) {
       this.settings.folderTemplateRules = [];
     }
+    if (!Array.isArray(this.settings.folderSortRules)) {
+      this.settings.folderSortRules = [];
+    }
     // Migrate moduleOrder: drop unknown ids, append any new modules
     const known = new Set<string>(MODULE_IDS);
     this.settings.moduleOrder = this.settings.moduleOrder.filter((id) => known.has(id));

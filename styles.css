@@ -907,6 +907,271 @@
   margin-left: 8px;
 }
 
+/* ─── Module: Folder Sort ───────────────────────────────────────────────── */
+.dashboard-folder-sort-editor {
+  font-size: var(--font-ui-small);
+}
+
+.dashboard-folder-sort-editor .dashboard-folder-sort-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.dashboard-folder-sort-editor .dashboard-folder-sort-field > label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+}
+
+.dashboard-folder-sort-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.dashboard-folder-sort-rule-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dashboard-folder-sort-rule-field {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dashboard-folder-sort-rule-field:first-child {
+  flex-grow: 1.4;
+}
+
+.dashboard-folder-sort-rule-field > label {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.dashboard-folder-sort-path-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.dashboard-folder-sort-path-input,
+.dashboard-folder-sort-property-select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  box-sizing: border-box;
+}
+
+.dashboard-folder-sort-path-input:focus,
+.dashboard-folder-sort-property-select:focus {
+  border-color: var(--interactive-accent);
+  outline: none;
+}
+
+.dashboard-folder-sort-arrow {
+  padding-bottom: 6px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.dashboard-folder-sort-direction,
+.dashboard-folder-sort-remove,
+.dashboard-folder-sort-add {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.dashboard-folder-sort-direction {
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.dashboard-folder-sort-remove {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.dashboard-folder-sort-remove:hover {
+  color: var(--text-error);
+  border-color: var(--text-error);
+}
+
+.dashboard-folder-sort-add {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+.dashboard-folder-sort-list-title {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.dashboard-folder-sort-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.dashboard-folder-sort-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-folder-sort-file-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.dashboard-folder-sort-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-folder-sort-file-value {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-folder-sort-editor .dashboard-folder-sort-field {
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .dashboard-folder-sort-editor .dashboard-folder-sort-field > label {
+    font-size: 9px;
+  }
+
+  .dashboard-folder-sort-editor h3 {
+    margin: 10px 0 6px;
+    font-size: 10px;
+  }
+
+  .dashboard-folder-sort-rule-row {
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    background: var(--background-primary);
+  }
+
+  .dashboard-folder-sort-rule-field > label {
+    font-size: 7px;
+    white-space: nowrap;
+  }
+
+  .dashboard-folder-sort-path-input,
+  .dashboard-folder-sort-property-select {
+    height: 20px;
+    min-height: 20px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9px;
+  }
+
+  .dashboard-folder-sort-arrow {
+    padding-bottom: 3px;
+    font-size: 9px;
+  }
+
+  .dashboard-folder-sort-direction {
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 8px;
+  }
+
+  .dashboard-folder-sort-remove {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 4px;
+    font-size: 10px;
+  }
+
+  .dashboard-folder-sort-add {
+    min-height: 20px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 8px;
+  }
+
+  .dashboard-folder-sort-list-title,
+  .dashboard-folder-sort-file-row {
+    font-size: 9px;
+  }
+
+  .dashboard-folder-sort-file-value {
+    font-size: 8px;
+  }
+}
+
+body.is-phone .dashboard-folder-sort-editor input.dashboard-folder-sort-path-input,
+body.is-phone .dashboard-folder-sort-editor select.dashboard-folder-sort-property-select {
+  height: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  padding: 1px 5px !important;
+  border-width: 1px !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  font-size: 9px !important;
+  line-height: 18px !important;
+}
+
+body.is-phone .dashboard-folder-sort-editor button.dashboard-folder-sort-direction,
+body.is-phone .dashboard-folder-sort-editor button.dashboard-folder-sort-add {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 1px 5px !important;
+  border-radius: 4px !important;
+  font-size: 8px !important;
+  line-height: 18px !important;
+}
+
+body.is-phone .dashboard-folder-sort-editor button.dashboard-folder-sort-remove {
+  width: 20px !important;
+  height: 20px !important;
+  padding: 0 !important;
+  font-size: 10px !important;
+}
+
 /* ─── Module: Folder Templates ──────────────────────────────────────────── */
 .dashboard-folder-template-editor .dashboard-field {
   display: flex;

@@ -12,16 +12,19 @@ export type { PluginInfo } from "./modules/plugin-manage/types";
 import type { ReportSettings } from "./modules/heatmap/types";
 import type { TaskDefaults } from "./modules/task-quickadd/types";
 import type { FolderTemplateRule } from "./modules/folder-templates/types";
+import type { FolderSortRule } from "./modules/folder-sort/types";
 import { DEFAULT_TASK_DEFAULTS } from "./modules/task-quickadd/types";
 import { DEFAULT_FOLDER_TEMPLATE_RULES } from "./modules/folder-templates/types";
 export type { TaskDefaults };
 export type { FolderTemplateRule };
+export type { FolderSortRule };
 export { DEFAULT_TASK_DEFAULTS };
 
 /** Scrollable dashboard module IDs (excludes fixed header/search/workspace-bar) */
 export const MODULE_IDS = [
   "file-stats",
   "folder-templates",
+  "folder-sort",
   "heatmap",
   "llm-command",
   "operation-log",
@@ -39,6 +42,7 @@ export const MODULE_LABELS: Record<ModuleId, string> = {
   "file-stats": "文件统计",
   heatmap: "工作热力图",
   "folder-templates": "文件夹模板",
+  "folder-sort": "文件夹排序",
   "llm-command": "LLM 指令执行",
   "operation-log": "操作日志",
   "git-sync": "Git 同步",
@@ -84,6 +88,8 @@ export interface DashboardSettings {
   folderTemplatesEnabled: boolean;
   folderTemplateDefaultPath: string;
   folderTemplateRules: FolderTemplateRule[];
+  // Folder-specific property sorting
+  folderSortRules: FolderSortRule[];
   // Task quick add defaults
   taskDefaults: TaskDefaults;
   // Dashboard display
@@ -135,6 +141,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   folderTemplatesEnabled: false,
   folderTemplateDefaultPath: "templates/note",
   folderTemplateRules: DEFAULT_FOLDER_TEMPLATE_RULES,
+  folderSortRules: [],
   taskDefaults: DEFAULT_TASK_DEFAULTS,
   dashboardTitle: "Dashboard",
   dashboardDesc: "禹思天下有溺者，由己溺之也；稷思天下有饥者，由己饥之也。",
@@ -152,6 +159,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   moduleOrder: [
     "file-stats",
     "folder-templates",
+    "folder-sort",
     "heatmap",
     "llm-command",
     "operation-log",
@@ -165,6 +173,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   moduleDeviceVisibility: {
     "file-stats": "both",
     "folder-templates": "both",
+    "folder-sort": "both",
     "heatmap": "both",
     "llm-command": "both",
     "operation-log": "both",

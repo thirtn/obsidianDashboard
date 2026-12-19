@@ -22,7 +22,7 @@ __export(main_exports, {
   default: () => LLMWikiDashboardPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian33 = require("obsidian");
+var import_obsidian34 = require("obsidian");
 
 // src/modules/heatmap/types.ts
 var REPORT_LABELS = {
@@ -49,6 +49,7 @@ var DEFAULT_FOLDER_TEMPLATE_RULES = [];
 var MODULE_IDS = [
   "file-stats",
   "folder-templates",
+  "folder-sort",
   "heatmap",
   "llm-command",
   "operation-log",
@@ -63,6 +64,7 @@ var MODULE_LABELS = {
   "file-stats": "\u6587\u4EF6\u7EDF\u8BA1",
   heatmap: "\u5DE5\u4F5C\u70ED\u529B\u56FE",
   "folder-templates": "\u6587\u4EF6\u5939\u6A21\u677F",
+  "folder-sort": "\u6587\u4EF6\u5939\u6392\u5E8F",
   "llm-command": "LLM \u6307\u4EE4\u6267\u884C",
   "operation-log": "\u64CD\u4F5C\u65E5\u5FD7",
   "git-sync": "Git \u540C\u6B65",
@@ -99,6 +101,7 @@ var DEFAULT_SETTINGS = {
   folderTemplatesEnabled: false,
   folderTemplateDefaultPath: "templates/note",
   folderTemplateRules: DEFAULT_FOLDER_TEMPLATE_RULES,
+  folderSortRules: [],
   taskDefaults: DEFAULT_TASK_DEFAULTS,
   dashboardTitle: "Dashboard",
   dashboardDesc: "\u79B9\u601D\u5929\u4E0B\u6709\u6EBA\u8005\uFF0C\u7531\u5DF1\u6EBA\u4E4B\u4E5F\uFF1B\u7A37\u601D\u5929\u4E0B\u6709\u9965\u8005\uFF0C\u7531\u5DF1\u9965\u4E4B\u4E5F\u3002",
@@ -116,6 +119,7 @@ var DEFAULT_SETTINGS = {
   moduleOrder: [
     "file-stats",
     "folder-templates",
+    "folder-sort",
     "heatmap",
     "llm-command",
     "operation-log",
@@ -129,6 +133,7 @@ var DEFAULT_SETTINGS = {
   moduleDeviceVisibility: {
     "file-stats": "both",
     "folder-templates": "both",
+    "folder-sort": "both",
     "heatmap": "both",
     "llm-command": "both",
     "operation-log": "both",
@@ -149,7 +154,7 @@ var DEFAULT_SETTINGS = {
 };
 
 // src/ui/DashboardView.ts
-var import_obsidian27 = require("obsidian");
+var import_obsidian28 = require("obsidian");
 
 // src/services/FileService.ts
 var import_obsidian = require("obsidian");
@@ -5820,9 +5825,398 @@ var PathInputSuggest = class extends import_obsidian26.AbstractInputSuggest {
   }
 };
 
+// src/modules/folder-sort/FolderSortComponent.ts
+var import_obsidian27 = require("obsidian");
+
+// src/modules/folder-sort/rules.ts
+function normalizeFolderPath(path) {
+  const normalized = path.trim().replace(/^\/+|\/+$/g, "");
+  return normalized === "/" ? "" : normalized;
+}
+function findFolderSortRule(folder, rules) {
+  const target = normalizeFolderPath(folder);
+  let best;
+  let bestLength = -1;
+  for (const rule of rules) {
+    const ruleFolder = normalizeFolderPath(rule.folder);
+    if (!ruleFolder || !rule.property.trim())
+      continue;
+    const matches = target === ruleFolder || target.startsWith(`${ruleFolder}/`);
+    if (matches && ruleFolder.length >= bestLength) {
+      best = rule;
+      bestLength = ruleFolder.length;
+    }
+  }
+  return best;
+}
+function sortByFileName(entries) {
+  return [...entries].sort(
+    (a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true, sensitivity: "base" })
+  );
+}
+function sortByProperty(entries, direction) {
+  const kind = inferValueKind(entries.map((entry) => entry.value));
+  return [...entries].sort((a, b) => {
+    const aValue = parseValue(a.value, kind);
+    const bValue = parseValue(b.value, kind);
+    if (aValue === null && bValue === null)
+      return compareNames(a.name, b.name);
+    if (aValue === null)
+      return 1;
+    if (bValue === null)
+      return -1;
+    const compared = typeof aValue === "number" && typeof bValue === "number" ? aValue - bValue : String(aValue).localeCompare(String(bValue), "zh-CN", { numeric: true, sensitivity: "base" });
+    if (compared !== 0)
+      return direction === "desc" ? -compared : compared;
+    return compareNames(a.name, b.name);
+  });
+}
+function formatSortValue(value) {
+  if (value == null || value === "")
+    return "\u7F3A\u5C11\u5C5E\u6027";
+  if (Array.isArray(value))
+    return value.join("\u3001");
+  if (typeof value === "object")
+    return JSON.stringify(value);
+  return String(value);
+}
+function compareNames(a, b) {
+  return a.localeCompare(b, "zh-CN", { numeric: true, sensitivity: "base" });
+}
+function isMissing(value) {
+  return value == null || typeof value === "string" && value.trim() === "";
+}
+function toNumber(value) {
+  if (isMissing(value))
+    return null;
+  const parsed = typeof value === "number" ? value : Number(String(value).trim());
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function toDate(value) {
+  if (isMissing(value))
+    return null;
+  if (value instanceof Date)
+    return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  const text = String(value).trim();
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function toText(value) {
+  if (isMissing(value))
+    return null;
+  if (Array.isArray(value))
+    return value.join("\u3001");
+  if (typeof value === "object")
+    return JSON.stringify(value);
+  return String(value);
+}
+function inferValueKind(values) {
+  const present = values.filter((value) => !isMissing(value));
+  if (present.length > 0 && present.every((value) => toNumber(value) !== null))
+    return "number";
+  if (present.length > 0 && present.every((value) => toDate(value) !== null))
+    return "date";
+  return "text";
+}
+function parseValue(value, kind) {
+  if (kind === "number")
+    return toNumber(value);
+  if (kind === "date")
+    return toDate(value);
+  return toText(value);
+}
+
+// src/modules/folder-sort/FolderSortComponent.ts
+var FolderSortComponent = class extends BaseComponent {
+  constructor(app, settings, onSettingsChange) {
+    var _a, _b, _c;
+    super(app, settings);
+    this.onSettingsChange = onSettingsChange;
+    this.listTitleEl = null;
+    this.listEl = null;
+    this.vaultRefs = [];
+    this.metadataRef = null;
+    this.refreshTimer = null;
+    this.selectedFolder = normalizeFolderPath((_c = (_b = (_a = settings.folderSortRules) == null ? void 0 : _a[0]) == null ? void 0 : _b.folder) != null ? _c : "");
+    this.vaultRefs = [
+      app.vault.on("create", () => this.scheduleRefresh()),
+      app.vault.on("delete", () => this.scheduleRefresh()),
+      app.vault.on("rename", () => this.scheduleRefresh())
+    ];
+    this.metadataRef = app.metadataCache.on("changed", () => this.scheduleRefresh());
+  }
+  get id() {
+    return "folder-sort";
+  }
+  async render(container) {
+    var _a, _b, _c;
+    const mod = container.createDiv("dashboard-module");
+    const header = mod.createDiv("dashboard-module-header");
+    const titleWrap = header.createDiv("dashboard-module-title-wrap");
+    titleWrap.createEl("span", { text: "\u{1F4D1}", cls: "dashboard-module-icon" });
+    titleWrap.createEl("span", { text: "\u6587\u4EF6\u5939\u6392\u5E8F", cls: "dashboard-module-title" });
+    const ruleCount = (_b = (_a = this.settings.folderSortRules) == null ? void 0 : _a.length) != null ? _b : 0;
+    titleWrap.createEl("span", {
+      text: ruleCount > 0 ? `${ruleCount} \u6761\u89C4\u5219` : "\u6309\u6587\u4EF6\u540D",
+      cls: "dashboard-module-badge"
+    });
+    const body = mod.createDiv("dashboard-module-body dashboard-folder-sort-editor");
+    const viewerField = body.createDiv("dashboard-folder-sort-field");
+    viewerField.createEl("label", { text: "\u67E5\u770B\u6587\u4EF6\u5939" });
+    this.createPathInput(
+      viewerField,
+      () => this.getFolderPaths(),
+      this.selectedFolder,
+      "\u8F93\u5165\u6587\u4EF6\u5939\uFF0C\u7559\u7A7A\u67E5\u770B\u6839\u76EE\u5F55",
+      (value) => {
+        this.selectedFolder = normalizeFolderPath(value);
+        this.scheduleRefresh();
+      }
+    );
+    body.createEl("h3", { text: "\u6392\u5E8F\u89C4\u5219" });
+    const propertyNames = this.getPropertyNames();
+    const draftRules = ((_c = this.settings.folderSortRules) != null ? _c : []).map((rule) => ({ ...rule }));
+    const rulesEl = body.createDiv("dashboard-folder-sort-rules");
+    const renderRules = () => {
+      rulesEl.empty();
+      if (draftRules.length === 0) {
+        rulesEl.createDiv({
+          text: "\u6682\u65E0\u89C4\u5219\uFF0C\u6587\u4EF6\u5939\u9ED8\u8BA4\u6309\u6587\u4EF6\u540D\u5347\u5E8F\u6392\u5217\u3002",
+          cls: "dashboard-empty"
+        });
+        return;
+      }
+      draftRules.forEach((rule, index) => {
+        const row = rulesEl.createDiv("dashboard-folder-sort-rule-row");
+        const folderField = row.createDiv("dashboard-folder-sort-rule-field");
+        if (index === 0)
+          folderField.createEl("label", { text: "\u6587\u4EF6\u5939\u540D" });
+        this.createPathInput(
+          folderField,
+          () => this.getFolderPaths(),
+          rule.folder,
+          "\u8F93\u5165\u6587\u4EF6\u5939",
+          (value) => {
+            rule.folder = value;
+          }
+        );
+        row.createEl("span", { text: "\u2192", cls: "dashboard-folder-sort-arrow" });
+        const propertyField = row.createDiv("dashboard-folder-sort-rule-field");
+        if (index === 0)
+          propertyField.createEl("label", { text: "\u7B14\u8BB0\u5C5E\u6027" });
+        const propertySelect = propertyField.createEl("select", {
+          cls: "dashboard-folder-sort-property-select"
+        });
+        propertySelect.createEl("option", { value: "", text: "\u9009\u62E9\u5C5E\u6027" });
+        for (const property of propertyNames) {
+          propertySelect.createEl("option", { value: property, text: property });
+        }
+        if (rule.property && !propertyNames.includes(rule.property)) {
+          propertySelect.createEl("option", {
+            value: rule.property,
+            text: `${rule.property}\uFF08\u5F53\u524D\u65E0\u5339\u914D\uFF09`
+          });
+        }
+        propertySelect.value = rule.property;
+        propertySelect.addEventListener("change", () => {
+          rule.property = propertySelect.value;
+        });
+        const directionBtn = row.createEl("button", {
+          text: rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F",
+          cls: "dashboard-folder-sort-direction",
+          attr: { title: "\u5207\u6362\u6392\u5E8F\u65B9\u5411" }
+        });
+        directionBtn.addEventListener("click", async () => {
+          rule.direction = rule.direction === "desc" ? "asc" : "desc";
+          directionBtn.textContent = rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F";
+          this.selectedFolder = normalizeFolderPath(rule.folder);
+          await this.saveRules(draftRules);
+        });
+        const removeBtn = row.createEl("button", {
+          text: "\xD7",
+          cls: "dashboard-folder-sort-remove",
+          attr: { "aria-label": "\u5220\u9664\u89C4\u5219", title: "\u5220\u9664\u89C4\u5219" }
+        });
+        removeBtn.addEventListener("click", async () => {
+          draftRules.splice(index, 1);
+          renderRules();
+          await this.saveRules(draftRules);
+        });
+      });
+    };
+    renderRules();
+    const addBtn = body.createEl("button", {
+      text: "+ \u6DFB\u52A0\u6392\u5E8F\u89C4\u5219",
+      cls: "dashboard-folder-sort-add"
+    });
+    addBtn.addEventListener("click", () => {
+      draftRules.push({ folder: "", property: "", direction: "desc" });
+      renderRules();
+    });
+    const listTitle = body.createDiv({ cls: "dashboard-folder-sort-list-title" });
+    const list = body.createDiv({ cls: "dashboard-folder-sort-list" });
+    this.listTitleEl = listTitle;
+    this.listEl = list;
+    this.renderFileList();
+    body.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (!body.isConnected || body.contains(document.activeElement))
+          return;
+        void this.saveRules(draftRules);
+      }, 0);
+    });
+  }
+  destroy() {
+    for (const ref of this.vaultRefs)
+      this.app.vault.offref(ref);
+    if (this.metadataRef)
+      this.app.metadataCache.offref(this.metadataRef);
+    this.vaultRefs = [];
+    this.metadataRef = null;
+    if (this.refreshTimer)
+      clearTimeout(this.refreshTimer);
+    super.destroy();
+  }
+  scheduleRefresh() {
+    if (this.refreshTimer)
+      clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      var _a;
+      if ((_a = this.listEl) == null ? void 0 : _a.isConnected)
+        this.renderFileList();
+    }, 300);
+  }
+  renderFileList() {
+    var _a;
+    if (!this.listEl || !this.listTitleEl)
+      return;
+    this.listEl.empty();
+    const folder = normalizeFolderPath(this.selectedFolder);
+    const files = this.app.vault.getMarkdownFiles().filter(
+      (file) => {
+        var _a2, _b;
+        return normalizeFolderPath((_b = (_a2 = file.parent) == null ? void 0 : _a2.path) != null ? _b : "") === folder;
+      }
+    );
+    const rule = findFolderSortRule(folder, (_a = this.settings.folderSortRules) != null ? _a : []);
+    const entries = files.map((file) => {
+      var _a2, _b;
+      return {
+        path: file.path,
+        name: file.basename,
+        value: rule ? (_b = (_a2 = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _a2.frontmatter) == null ? void 0 : _b[rule.property] : null
+      };
+    });
+    const sorted = rule ? sortByProperty(entries, rule.direction) : sortByFileName(entries);
+    const folderLabel = folder || "Vault \u6839\u76EE\u5F55";
+    const modeLabel = rule ? `${rule.property} \xB7 ${rule.direction === "desc" ? "\u5012\u5E8F" : "\u6B63\u5E8F"}` : "\u6587\u4EF6\u540D\u5347\u5E8F";
+    this.listTitleEl.setText(`${folderLabel} \xB7 ${modeLabel} \xB7 ${sorted.length} \u4E2A\u6587\u4EF6`);
+    if (sorted.length === 0) {
+      this.listEl.createDiv({ text: "\u8BE5\u6587\u4EF6\u5939\u6682\u65E0 Markdown \u6587\u4EF6", cls: "dashboard-empty" });
+      return;
+    }
+    for (const entry of sorted) {
+      const row = this.listEl.createEl("button", {
+        cls: "dashboard-folder-sort-file-row",
+        attr: { type: "button", title: entry.path }
+      });
+      row.createEl("span", { text: entry.name, cls: "dashboard-folder-sort-file-name" });
+      if (rule) {
+        row.createEl("span", {
+          text: formatSortValue(entry.value),
+          cls: "dashboard-folder-sort-file-value"
+        });
+      }
+      row.addEventListener("click", () => {
+        const file = this.app.vault.getAbstractFileByPath(entry.path);
+        if (file instanceof import_obsidian27.TFile)
+          void this.app.workspace.getLeaf(false).openFile(file);
+      });
+    }
+  }
+  createPathInput(parent, getValues, value, placeholder, onChange) {
+    const wrap = parent.createDiv("dashboard-folder-sort-path-field");
+    const input = wrap.createEl("input", {
+      type: "text",
+      value,
+      placeholder,
+      cls: "dashboard-folder-sort-path-input",
+      attr: { autocomplete: "off" }
+    });
+    input.value = value;
+    input.addEventListener("input", () => onChange(input.value));
+    const suggest = new FolderSortPathSuggest(this.app, input, getValues);
+    suggest.onSelect((item) => {
+      input.value = item;
+      onChange(item);
+    });
+    input.addEventListener("focus", () => suggest.open());
+    input.addEventListener("click", () => suggest.open());
+    return input;
+  }
+  getFolderPaths() {
+    return this.app.vault.getAllLoadedFiles().filter((file) => file instanceof import_obsidian27.TFolder && !!file.path).map((folder) => folder.path).sort((a, b) => a.localeCompare(b));
+  }
+  getPropertyNames() {
+    var _a;
+    const properties = /* @__PURE__ */ new Set();
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const frontmatter = (_a = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _a.frontmatter;
+      if (!frontmatter)
+        continue;
+      for (const key of Object.keys(frontmatter)) {
+        if (key !== "position")
+          properties.add(key);
+      }
+    }
+    return [...properties].sort((a, b) => a.localeCompare(b));
+  }
+  async saveRules(rules) {
+    var _a;
+    const unique = /* @__PURE__ */ new Map();
+    for (const rule of rules) {
+      const folder = normalizeFolderPath(rule.folder);
+      const property = rule.property.trim();
+      if (!folder || !property)
+        continue;
+      unique.set(folder, {
+        folder,
+        property,
+        direction: rule.direction === "asc" ? "asc" : "desc"
+      });
+    }
+    const next = [...unique.values()];
+    if (JSON.stringify(next) === JSON.stringify((_a = this.settings.folderSortRules) != null ? _a : []))
+      return;
+    try {
+      await this.onSettingsChange({ ...this.settings, folderSortRules: next });
+    } catch (error) {
+      new import_obsidian27.Notice(`\u4FDD\u5B58\u6392\u5E8F\u89C4\u5219\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+};
+var FolderSortPathSuggest = class extends import_obsidian27.AbstractInputSuggest {
+  constructor(app, inputEl, getValues) {
+    super(app, inputEl);
+    this.getValues = getValues;
+    this.limit = 20;
+  }
+  getSuggestions(query) {
+    const normalized = normalizeFolderPath(query).toLowerCase();
+    return this.getValues().filter((value) => !normalized || value.toLowerCase().includes(normalized)).sort((a, b) => {
+      const aStarts = a.toLowerCase().startsWith(normalized) ? 0 : 1;
+      const bStarts = b.toLowerCase().startsWith(normalized) ? 0 : 1;
+      return aStarts - bStarts || a.localeCompare(b);
+    });
+  }
+  renderSuggestion(value, el) {
+    el.setText(value);
+  }
+};
+
 // src/ui/DashboardView.ts
 var DASHBOARD_VIEW_TYPE = "yy-obsidian-dashboard";
-var DashboardView = class extends import_obsidian27.ItemView {
+var DashboardView = class extends import_obsidian28.ItemView {
   constructor(leaf, settings, onSettingsChange) {
     super(leaf);
     // Component map by ID (for moduleOrder lookup)
@@ -5917,6 +6311,13 @@ var DashboardView = class extends import_obsidian27.ItemView {
         await this.onSettingsChange(s);
       }
     );
+    this.folderSortComponent = new FolderSortComponent(
+      this.app,
+      settings,
+      async (s) => {
+        await this.onSettingsChange(s);
+      }
+    );
     this.components = {
       "header": this.headerComponent,
       "search": this.searchComponent,
@@ -5931,7 +6332,8 @@ var DashboardView = class extends import_obsidian27.ItemView {
       "plugin-manage": this.pluginManageComponent,
       "voice-transcription": this.voiceTranscriptionComponent,
       "large-files": this.largeFilesComponent,
-      "folder-templates": this.folderTemplatesComponent
+      "folder-templates": this.folderTemplatesComponent,
+      "folder-sort": this.folderSortComponent
     };
   }
   getViewType() {
@@ -6075,7 +6477,7 @@ var DashboardView = class extends import_obsidian27.ItemView {
       const order = this.settings.moduleOrder || [];
       const visibility = this.settings.moduleVisibility || {};
       const deviceVisibility = this.settings.moduleDeviceVisibility || {};
-      const isPhone = import_obsidian27.Platform.isPhone;
+      const isPhone = import_obsidian28.Platform.isPhone;
       const visibleOrder = [];
       const moduleWraps = [];
       for (const moduleId of order) {
@@ -6226,7 +6628,7 @@ var DashboardView = class extends import_obsidian27.ItemView {
 };
 
 // src/modules/llm-command/settings.ts
-var import_obsidian28 = require("obsidian");
+var import_obsidian29 = require("obsidian");
 function addExampleHint(setting, example) {
   const input = setting.controlEl.querySelector("input");
   if (!input)
@@ -6240,34 +6642,34 @@ function addExampleHint(setting, example) {
 }
 function renderLLMSettings(containerEl, ctx) {
   containerEl.createEl("h3", { text: "\u6A21\u578B\u914D\u7F6E" });
-  const s1 = new import_obsidian28.Setting(containerEl).setName("API Base URL").setDesc("OpenAI Compatible \u63A5\u53E3\u5730\u5740").addText(
+  const s1 = new import_obsidian29.Setting(containerEl).setName("API Base URL").setDesc("OpenAI Compatible \u63A5\u53E3\u5730\u5740").addText(
     (text) => text.setPlaceholder("https://api.openai.com/v1").setValue(ctx.settings.apiBaseUrl).onChange(async (value) => {
       ctx.settings.apiBaseUrl = value;
       await ctx.saveSettings();
     })
   );
   addExampleHint(s1, "https://api.openai.com/v1");
-  new import_obsidian28.Setting(containerEl).setName("API Key").setDesc("\u4F60\u7684 API \u5BC6\u94A5\u3002\u26A0 \u660E\u6587\u4FDD\u5B58\u5728 data.json\uFF0C\u82E5\u542F\u7528 Git \u540C\u6B65\u8BF7\u786E\u8BA4\u5DF2\u5FFD\u7565\u8BE5\u6587\u4EF6").addText((text) => {
+  new import_obsidian29.Setting(containerEl).setName("API Key").setDesc("\u4F60\u7684 API \u5BC6\u94A5\u3002\u26A0 \u660E\u6587\u4FDD\u5B58\u5728 data.json\uFF0C\u82E5\u542F\u7528 Git \u540C\u6B65\u8BF7\u786E\u8BA4\u5DF2\u5FFD\u7565\u8BE5\u6587\u4EF6").addText((text) => {
     text.setPlaceholder("sk-...").setValue(ctx.settings.apiKey).onChange(async (value) => {
       ctx.settings.apiKey = value;
       await ctx.saveSettings();
     });
     text.inputEl.type = "password";
   });
-  const s2 = new import_obsidian28.Setting(containerEl).setName("\u6A21\u578B\u540D\u79F0").addText(
+  const s2 = new import_obsidian29.Setting(containerEl).setName("\u6A21\u578B\u540D\u79F0").addText(
     (text) => text.setPlaceholder("gpt-4o").setValue(ctx.settings.modelName).onChange(async (value) => {
       ctx.settings.modelName = value;
       await ctx.saveSettings();
     })
   );
   addExampleHint(s2, "gpt-4o");
-  new import_obsidian28.Setting(containerEl).setName("Temperature").addSlider(
+  new import_obsidian29.Setting(containerEl).setName("Temperature").addSlider(
     (slider) => slider.setLimits(0, 2, 0.1).setValue(ctx.settings.temperature).setDynamicTooltip().onChange(async (value) => {
       ctx.settings.temperature = value;
       await ctx.saveSettings();
     })
   );
-  new import_obsidian28.Setting(containerEl).setName("Max Tokens").addText(
+  new import_obsidian29.Setting(containerEl).setName("Max Tokens").addText(
     (text) => text.setValue(String(ctx.settings.maxTokens)).onChange(async (value) => {
       const n = parseInt(value);
       if (!isNaN(n)) {
@@ -6276,13 +6678,13 @@ function renderLLMSettings(containerEl, ctx) {
       }
     })
   );
-  new import_obsidian28.Setting(containerEl).setName("\u7528\u91CF\u63A5\u53E3\u5730\u5740").setDesc("\u9009\u586B\u3002\u586B\u5199\u540E\u4F18\u5148\u4F7F\u7528\u63A5\u53E3\u6570\u636E\uFF0C\u5426\u5219\u7528\u672C\u5730\u7EDF\u8BA1").addText(
+  new import_obsidian29.Setting(containerEl).setName("\u7528\u91CF\u63A5\u53E3\u5730\u5740").setDesc("\u9009\u586B\u3002\u586B\u5199\u540E\u4F18\u5148\u4F7F\u7528\u63A5\u53E3\u6570\u636E\uFF0C\u5426\u5219\u7528\u672C\u5730\u7EDF\u8BA1").addText(
     (text) => text.setPlaceholder("https://...").setValue(ctx.settings.tokenUsageApiUrl).onChange(async (value) => {
       ctx.settings.tokenUsageApiUrl = value;
       await ctx.saveSettings();
     })
   );
-  const s3 = new import_obsidian28.Setting(containerEl).setName("\u4F59\u989D\u63A5\u53E3\u5730\u5740").setDesc("\u9009\u586B\u3002\u5982 DeepSeek: https://api.deepseek.com/user/balance").addText(
+  const s3 = new import_obsidian29.Setting(containerEl).setName("\u4F59\u989D\u63A5\u53E3\u5730\u5740").setDesc("\u9009\u586B\u3002\u5982 DeepSeek: https://api.deepseek.com/user/balance").addText(
     (text) => text.setPlaceholder("https://...").setValue(ctx.settings.tokenBalanceApiUrl).onChange(async (value) => {
       ctx.settings.tokenBalanceApiUrl = value;
       await ctx.saveSettings();
@@ -6292,10 +6694,10 @@ function renderLLMSettings(containerEl, ctx) {
 }
 
 // src/modules/file-stats/settings.ts
-var import_obsidian29 = require("obsidian");
+var import_obsidian30 = require("obsidian");
 function renderFileStatsSettings(containerEl, ctx) {
   containerEl.createEl("h3", { text: "\u6587\u4EF6\u7EDF\u8BA1" });
-  new import_obsidian29.Setting(containerEl).setName("\u7EDF\u8BA1\u6587\u4EF6\u5939").setDesc("\u9017\u53F7\u5206\u9694\u7684\u6587\u4EF6\u5939\u8DEF\u5F84\u5217\u8868\uFF0C\u5982 raw, wiki, raw/\u5B50\u76EE\u5F55").addText(
+  new import_obsidian30.Setting(containerEl).setName("\u7EDF\u8BA1\u6587\u4EF6\u5939").setDesc("\u9017\u53F7\u5206\u9694\u7684\u6587\u4EF6\u5939\u8DEF\u5F84\u5217\u8868\uFF0C\u5982 raw, wiki, raw/\u5B50\u76EE\u5F55").addText(
     (text) => text.setValue(ctx.settings.trackedFolders.join(", ")).onChange(async (value) => {
       ctx.settings.trackedFolders = value.split(",").map((s) => s.trim()).filter(Boolean);
       await ctx.saveSettings();
@@ -6304,7 +6706,7 @@ function renderFileStatsSettings(containerEl, ctx) {
 }
 
 // src/modules/heatmap/settings.ts
-var import_obsidian30 = require("obsidian");
+var import_obsidian31 = require("obsidian");
 var reportLabels = {
   daily: "\u65E5\u62A5",
   weekly: "\u5468\u62A5",
@@ -6317,31 +6719,31 @@ function renderReportSettings(containerEl, ctx) {
   for (const type of Object.keys(reportLabels)) {
     const cfg = ctx.settings.reportConfigs[type];
     containerEl.createEl("h4", { text: reportLabels[type] });
-    new import_obsidian30.Setting(containerEl).setName("\u542F\u7528").addToggle(
+    new import_obsidian31.Setting(containerEl).setName("\u542F\u7528").addToggle(
       (toggle) => toggle.setValue(cfg.enabled).onChange(async (value) => {
         cfg.enabled = value;
         await ctx.saveSettings();
       })
     );
-    new import_obsidian30.Setting(containerEl).setName("\u65B0\u5EFA\u65F6\u5F39\u7A97\u786E\u8BA4").setDesc("\u70B9\u51FB\u6CA1\u6709\u5BF9\u5E94\u62A5\u544A\u7684\u65E5\u671F\u65F6\uFF0C\u662F\u5426\u5148\u5F39\u7A97\u786E\u8BA4\u518D\u65B0\u5EFA").addToggle(
+    new import_obsidian31.Setting(containerEl).setName("\u65B0\u5EFA\u65F6\u5F39\u7A97\u786E\u8BA4").setDesc("\u70B9\u51FB\u6CA1\u6709\u5BF9\u5E94\u62A5\u544A\u7684\u65E5\u671F\u65F6\uFF0C\u662F\u5426\u5148\u5F39\u7A97\u786E\u8BA4\u518D\u65B0\u5EFA").addToggle(
       (toggle) => toggle.setValue(cfg.confirmBeforeCreate).onChange(async (value) => {
         cfg.confirmBeforeCreate = value;
         await ctx.saveSettings();
       })
     );
-    new import_obsidian30.Setting(containerEl).setName("\u5B58\u653E\u76EE\u5F55").setDesc("\u6587\u4EF6\u5B58\u50A8\u7684\u6839\u76EE\u5F55").addText(
+    new import_obsidian31.Setting(containerEl).setName("\u5B58\u653E\u76EE\u5F55").setDesc("\u6587\u4EF6\u5B58\u50A8\u7684\u6839\u76EE\u5F55").addText(
       (text) => text.setValue(cfg.directory).onChange(async (value) => {
         cfg.directory = value.trim();
         await ctx.saveSettings();
       })
     );
-    new import_obsidian30.Setting(containerEl).setName("\u6587\u4EF6\u8DEF\u5F84\u683C\u5F0F").setDesc("\u652F\u6301 YYYY/YY/MM/M/DD/D \u7B49 moment.js \u683C\u5F0F\u4EE4\u724C\u3002\u5982 YYYY/MM/YYYY-MM-DD").addText(
+    new import_obsidian31.Setting(containerEl).setName("\u6587\u4EF6\u8DEF\u5F84\u683C\u5F0F").setDesc("\u652F\u6301 YYYY/YY/MM/M/DD/D \u7B49 moment.js \u683C\u5F0F\u4EE4\u724C\u3002\u5982 YYYY/MM/YYYY-MM-DD").addText(
       (text) => text.setValue(cfg.filenameFormat).onChange(async (value) => {
         cfg.filenameFormat = value.trim();
         await ctx.saveSettings();
       })
     );
-    new import_obsidian30.Setting(containerEl).setName("\u6A21\u677F\u8DEF\u5F84").setDesc("vault \u4E2D\u7684\u6A21\u677F\u6587\u4EF6\u8DEF\u5F84\uFF08\u4E0D\u542B .md \u540E\u7F00\uFF09\uFF0C\u7559\u7A7A\u5219\u4E0D\u4F7F\u7528\u6A21\u677F").addText(
+    new import_obsidian31.Setting(containerEl).setName("\u6A21\u677F\u8DEF\u5F84").setDesc("vault \u4E2D\u7684\u6A21\u677F\u6587\u4EF6\u8DEF\u5F84\uFF08\u4E0D\u542B .md \u540E\u7F00\uFF09\uFF0C\u7559\u7A7A\u5219\u4E0D\u4F7F\u7528\u6A21\u677F").addText(
       (text) => text.setValue(cfg.templatePath).onChange(async (value) => {
         cfg.templatePath = value.trim();
         await ctx.saveSettings();
@@ -6351,7 +6753,7 @@ function renderReportSettings(containerEl, ctx) {
 }
 
 // src/modules/git-sync/settings.ts
-var import_obsidian31 = require("obsidian");
+var import_obsidian32 = require("obsidian");
 function addExampleHint2(setting, example) {
   const input = setting.controlEl.querySelector("input");
   if (!input)
@@ -6382,54 +6784,54 @@ function addCommitPreview(setting) {
 }
 function renderGitSettings(containerEl, ctx) {
   containerEl.createEl("h3", { text: "Git \u540C\u6B65 (GitHub)" });
-  new import_obsidian31.Setting(containerEl).setName("\u542F\u7528 Git \u540C\u6B65").setDesc("\u5F00\u542F\u540E\u53EF\u5728 Dashboard \u4E2D\u8FDB\u884C Push/Pull \u64CD\u4F5C").addToggle(
+  new import_obsidian32.Setting(containerEl).setName("\u542F\u7528 Git \u540C\u6B65").setDesc("\u5F00\u542F\u540E\u53EF\u5728 Dashboard \u4E2D\u8FDB\u884C Push/Pull \u64CD\u4F5C").addToggle(
     (toggle) => toggle.setValue(ctx.settings.gitEnabled).onChange(async (value) => {
       ctx.settings.gitEnabled = value;
       await ctx.saveSettings();
     })
   );
-  const s1 = new import_obsidian31.Setting(containerEl).setName("\u4ED3\u5E93\u5730\u5740").setDesc("GitHub \u4ED3\u5E93 HTTPS \u5730\u5740\uFF0C\u5982 https://github.com/username/repo.git").addText(
+  const s1 = new import_obsidian32.Setting(containerEl).setName("\u4ED3\u5E93\u5730\u5740").setDesc("GitHub \u4ED3\u5E93 HTTPS \u5730\u5740\uFF0C\u5982 https://github.com/username/repo.git").addText(
     (text) => text.setPlaceholder("https://github.com/username/repo.git").setValue(ctx.settings.gitRemoteURL).onChange(async (value) => {
       ctx.settings.gitRemoteURL = value.trim();
       await ctx.saveSettings();
     })
   );
   addExampleHint2(s1, "https://github.com/username/repo.git");
-  const s2 = new import_obsidian31.Setting(containerEl).setName("\u8FDC\u7A0B\u540D\u79F0").setDesc("Git remote \u540D\u79F0\uFF0C\u9ED8\u8BA4 origin").addText(
+  const s2 = new import_obsidian32.Setting(containerEl).setName("\u8FDC\u7A0B\u540D\u79F0").setDesc("Git remote \u540D\u79F0\uFF0C\u9ED8\u8BA4 origin").addText(
     (text) => text.setPlaceholder("origin").setValue(ctx.settings.gitRemoteName).onChange(async (value) => {
       ctx.settings.gitRemoteName = value.trim() || "origin";
       await ctx.saveSettings();
     })
   );
   addExampleHint2(s2, "origin");
-  const s3 = new import_obsidian31.Setting(containerEl).setName("\u5206\u652F\u540D").setDesc("\u9ED8\u8BA4\u5206\u652F\u540D\uFF0C\u5982 main \u6216 master").addText(
+  const s3 = new import_obsidian32.Setting(containerEl).setName("\u5206\u652F\u540D").setDesc("\u9ED8\u8BA4\u5206\u652F\u540D\uFF0C\u5982 main \u6216 master").addText(
     (text) => text.setPlaceholder("main").setValue(ctx.settings.gitBranchName).onChange(async (value) => {
       ctx.settings.gitBranchName = value.trim() || "main";
       await ctx.saveSettings();
     })
   );
   addExampleHint2(s3, "main");
-  const s4 = new import_obsidian31.Setting(containerEl).setName("GitHub \u7528\u6237\u540D").setDesc("GitHub \u767B\u5F55\u7528\u6237\u540D\u6216\u90AE\u7BB1").addText(
+  const s4 = new import_obsidian32.Setting(containerEl).setName("GitHub \u7528\u6237\u540D").setDesc("GitHub \u767B\u5F55\u7528\u6237\u540D\u6216\u90AE\u7BB1").addText(
     (text) => text.setPlaceholder("your-username").setValue(ctx.settings.gitUsername).onChange(async (value) => {
       ctx.settings.gitUsername = value.trim();
       await ctx.saveSettings();
     })
   );
   addExampleHint2(s4, "your-username");
-  new import_obsidian31.Setting(containerEl).setName("GitHub Token").setDesc("GitHub \u79C1\u4EBA\u4EE4\u724C\uFF08https://github.com/settings/tokens\uFF09\u3002\u26A0 \u660E\u6587\u4FDD\u5B58\u5728 data.json\uFF0C\u8BF7\u52A1\u5FC5\u5C06\u8BE5\u6587\u4EF6\u52A0\u5165 .gitignore").addText((text) => {
+  new import_obsidian32.Setting(containerEl).setName("GitHub Token").setDesc("GitHub \u79C1\u4EBA\u4EE4\u724C\uFF08https://github.com/settings/tokens\uFF09\u3002\u26A0 \u660E\u6587\u4FDD\u5B58\u5728 data.json\uFF0C\u8BF7\u52A1\u5FC5\u5C06\u8BE5\u6587\u4EF6\u52A0\u5165 .gitignore").addText((text) => {
     text.setPlaceholder("your-token").setValue(ctx.settings.gitPassword).onChange(async (value) => {
       ctx.settings.gitPassword = value.trim();
       await ctx.saveSettings();
     });
     text.inputEl.type = "password";
   });
-  new import_obsidian31.Setting(containerEl).setName("\u81EA\u52A8 Push").setDesc("\u5F00\u542F\u540E\u6309\u8BBE\u5B9A\u7684\u65F6\u95F4\u95F4\u9694\u81EA\u52A8 push").addToggle(
+  new import_obsidian32.Setting(containerEl).setName("\u81EA\u52A8 Push").setDesc("\u5F00\u542F\u540E\u6309\u8BBE\u5B9A\u7684\u65F6\u95F4\u95F4\u9694\u81EA\u52A8 push").addToggle(
     (toggle) => toggle.setValue(ctx.settings.gitAutoPushEnabled).onChange(async (value) => {
       ctx.settings.gitAutoPushEnabled = value;
       await ctx.saveSettings();
     })
   );
-  const s5 = new import_obsidian31.Setting(containerEl).setName("\u81EA\u52A8 Push \u95F4\u9694\uFF08\u5206\u949F\uFF09").setDesc("\u8BBE\u4E3A 0 \u8868\u793A\u6BCF\u6B21 vault \u53D8\u66F4\u540E\u81EA\u52A8 push").addText(
+  const s5 = new import_obsidian32.Setting(containerEl).setName("\u81EA\u52A8 Push \u95F4\u9694\uFF08\u5206\u949F\uFF09").setDesc("\u8BBE\u4E3A 0 \u8868\u793A\u6BCF\u6B21 vault \u53D8\u66F4\u540E\u81EA\u52A8 push").addText(
     (text) => text.setPlaceholder("30").setValue(String(ctx.settings.gitAutoPushInterval)).onChange(async (value) => {
       const n = parseInt(value);
       if (!isNaN(n) && n >= 0) {
@@ -6439,7 +6841,7 @@ function renderGitSettings(containerEl, ctx) {
     })
   );
   addExampleHint2(s5, "30");
-  const sPoll = new import_obsidian31.Setting(containerEl).setName("Git \u72B6\u6001\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09").setDesc("Dashboard \u4E2D Git \u6A21\u5757\u81EA\u52A8\u5237\u65B0 status \u7684\u95F4\u9694\u3002\u8BBE\u4E3A 0 \u8868\u793A\u4E0D\u8F6E\u8BE2\uFF08\u4ECD\u4F1A\u5728 vault \u53D8\u66F4\u65F6\u5237\u65B0\uFF09").addText(
+  const sPoll = new import_obsidian32.Setting(containerEl).setName("Git \u72B6\u6001\u5237\u65B0\u95F4\u9694\uFF08\u79D2\uFF09").setDesc("Dashboard \u4E2D Git \u6A21\u5757\u81EA\u52A8\u5237\u65B0 status \u7684\u95F4\u9694\u3002\u8BBE\u4E3A 0 \u8868\u793A\u4E0D\u8F6E\u8BE2\uFF08\u4ECD\u4F1A\u5728 vault \u53D8\u66F4\u65F6\u5237\u65B0\uFF09").addText(
     (text) => text.setPlaceholder("30").setValue(String(ctx.settings.gitPollInterval)).onChange(async (value) => {
       const n = parseInt(value);
       if (!isNaN(n) && n >= 0) {
@@ -6449,7 +6851,7 @@ function renderGitSettings(containerEl, ctx) {
     })
   );
   addExampleHint2(sPoll, "30");
-  const sTimeout = new import_obsidian31.Setting(containerEl).setName("Push/Pull \u8D85\u65F6\uFF08\u5206\u949F\uFF09").setDesc("\u7F51\u7EDC\u4F20\u8F93\u8D85\u65F6\u65F6\u95F4\u3002\u8BBE\u4E3A 0 \u8868\u793A\u4E0D\u9650\u65F6\uFF1B\u5927\u4ED3\u5E93\u9996\u6B21\u63A8\u9001\u5EFA\u8BAE\u8BBE 10 \u6216\u66F4\u5927").addText(
+  const sTimeout = new import_obsidian32.Setting(containerEl).setName("Push/Pull \u8D85\u65F6\uFF08\u5206\u949F\uFF09").setDesc("\u7F51\u7EDC\u4F20\u8F93\u8D85\u65F6\u65F6\u95F4\u3002\u8BBE\u4E3A 0 \u8868\u793A\u4E0D\u9650\u65F6\uFF1B\u5927\u4ED3\u5E93\u9996\u6B21\u63A8\u9001\u5EFA\u8BAE\u8BBE 10 \u6216\u66F4\u5927").addText(
     (text) => text.setPlaceholder("5").setValue(String(ctx.settings.gitPushTimeout)).onChange(async (value) => {
       const n = parseInt(value);
       if (!isNaN(n) && n >= 0) {
@@ -6459,7 +6861,7 @@ function renderGitSettings(containerEl, ctx) {
     })
   );
   addExampleHint2(sTimeout, "5");
-  const s6 = new import_obsidian31.Setting(containerEl).setName("Commit \u6D88\u606F\u6A21\u677F").setDesc("\u652F\u6301 {{date}} \u548C {{time}} \u5360\u4F4D\u7B26").addText(
+  const s6 = new import_obsidian32.Setting(containerEl).setName("Commit \u6D88\u606F\u6A21\u677F").setDesc("\u652F\u6301 {{date}} \u548C {{time}} \u5360\u4F4D\u7B26").addText(
     (text) => text.setPlaceholder("auto: {{date}} {{time}}").setValue(ctx.settings.gitCommitTemplate).onChange(async (value) => {
       ctx.settings.gitCommitTemplate = value.trim();
       await ctx.saveSettings();
@@ -6470,7 +6872,7 @@ function renderGitSettings(containerEl, ctx) {
 }
 
 // src/modules/folder-templates/FolderTemplateService.ts
-var import_obsidian32 = require("obsidian");
+var import_obsidian33 = require("obsidian");
 var FolderTemplateService = class {
   constructor(app, getSettings) {
     this.app = app;
@@ -6480,7 +6882,7 @@ var FolderTemplateService = class {
   async handleCreate(file) {
     var _a, _b, _c;
     const settings = this.getSettings();
-    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian32.TFile) || file.extension !== "md") {
+    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian33.TFile) || file.extension !== "md") {
       return;
     }
     const reportDirectories = Object.values(settings.reportConfigs).map((config) => config.directory);
@@ -6493,8 +6895,8 @@ var FolderTemplateService = class {
       return;
     const templatePath = normalizeVaultPath(configuredPath).replace(/\.md$/i, "") + ".md";
     const template = this.app.vault.getAbstractFileByPath(templatePath);
-    if (!(template instanceof import_obsidian32.TFile)) {
-      new import_obsidian32.Notice(`\u6587\u4EF6\u5939\u6A21\u677F\u4E0D\u5B58\u5728: ${templatePath}`);
+    if (!(template instanceof import_obsidian33.TFile)) {
+      new import_obsidian33.Notice(`\u6587\u4EF6\u5939\u6A21\u677F\u4E0D\u5B58\u5728: ${templatePath}`);
       return;
     }
     this.processing.add(file.path);
@@ -6503,8 +6905,8 @@ var FolderTemplateService = class {
       const content = renderFolderTemplate(templateContent, file.basename);
       await this.app.vault.process(file, (current) => current.trim() ? current : content);
     } catch (error) {
-      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile) {
-        new import_obsidian32.Notice(`\u5E94\u7528\u6587\u4EF6\u5939\u6A21\u677F\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian33.TFile) {
+        new import_obsidian33.Notice(`\u5E94\u7528\u6587\u4EF6\u5939\u6A21\u677F\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
       }
     } finally {
       this.processing.delete(file.path);
@@ -6512,7 +6914,7 @@ var FolderTemplateService = class {
   }
   async handleRename(file, oldPath) {
     const settings = this.getSettings();
-    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian32.TFile) || file.extension !== "md") {
+    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian33.TFile) || file.extension !== "md") {
       return;
     }
     const reportDirectories = Object.values(settings.reportConfigs).map((config) => config.directory);
@@ -6529,8 +6931,8 @@ var FolderTemplateService = class {
         (current) => replaceFrontmatterTitle(current, oldTitle, file.basename)
       );
     } catch (error) {
-      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile) {
-        new import_obsidian32.Notice(`\u540C\u6B65\u91CD\u547D\u540D\u6807\u9898\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian33.TFile) {
+        new import_obsidian33.Notice(`\u540C\u6B65\u91CD\u547D\u540D\u6807\u9898\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
       }
     } finally {
       this.processing.delete(file.path);
@@ -6538,7 +6940,7 @@ var FolderTemplateService = class {
   }
   async handleModify(file) {
     const settings = this.getSettings();
-    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian32.TFile) || file.extension !== "md") {
+    if (!settings.folderTemplatesEnabled || !(file instanceof import_obsidian33.TFile) || file.extension !== "md") {
       return;
     }
     const reportDirectories = Object.values(settings.reportConfigs).map((config) => config.directory);
@@ -6548,7 +6950,7 @@ var FolderTemplateService = class {
     try {
       const current = await this.app.vault.read(file);
       const next = updateFrontmatterUpdated(current);
-      if (next === current || !(this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile)) {
+      if (next === current || !(this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian33.TFile)) {
         return;
       }
       this.processing.add(file.path);
@@ -6558,15 +6960,15 @@ var FolderTemplateService = class {
         this.processing.delete(file.path);
       }
     } catch (error) {
-      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian32.TFile) {
-        new import_obsidian32.Notice(`\u66F4\u65B0\u4FEE\u6539\u65F6\u95F4\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
+      if (this.app.vault.getAbstractFileByPath(file.path) instanceof import_obsidian33.TFile) {
+        new import_obsidian33.Notice(`\u66F4\u65B0\u4FEE\u6539\u65F6\u95F4\u5931\u8D25: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
 };
 
 // src/main.ts
-var LLMWikiDashboardPlugin = class extends import_obsidian33.Plugin {
+var LLMWikiDashboardPlugin = class extends import_obsidian34.Plugin {
   async onload() {
     await this.loadSettings();
     this.folderTemplateService = new FolderTemplateService(this.app, () => this.settings);
@@ -6630,6 +7032,9 @@ var LLMWikiDashboardPlugin = class extends import_obsidian33.Plugin {
     if (!Array.isArray(this.settings.folderTemplateRules)) {
       this.settings.folderTemplateRules = [];
     }
+    if (!Array.isArray(this.settings.folderSortRules)) {
+      this.settings.folderSortRules = [];
+    }
     const known = new Set(MODULE_IDS);
     this.settings.moduleOrder = this.settings.moduleOrder.filter((id) => known.has(id));
     const orderSet = new Set(this.settings.moduleOrder);
@@ -6659,7 +7064,7 @@ var LLMWikiDashboardPlugin = class extends import_obsidian33.Plugin {
     });
   }
 };
-var DashboardSettingTab = class extends import_obsidian33.PluginSettingTab {
+var DashboardSettingTab = class extends import_obsidian34.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -6672,21 +7077,21 @@ var DashboardSettingTab = class extends import_obsidian33.PluginSettingTab {
       settings: this.plugin.settings,
       saveSettings: () => this.plugin.saveSettings()
     };
-    const s1 = new import_obsidian33.Setting(containerEl).setName("\u6807\u7B7E\u9875\u6807\u9898").setDesc("\u81EA\u5B9A\u4E49 Dashboard \u6807\u7B7E\u9875\u663E\u793A\u7684\u540D\u79F0\uFF0C\u53EF\u968F\u65F6\u4FEE\u6539").addText(
+    const s1 = new import_obsidian34.Setting(containerEl).setName("\u6807\u7B7E\u9875\u6807\u9898").setDesc("\u81EA\u5B9A\u4E49 Dashboard \u6807\u7B7E\u9875\u663E\u793A\u7684\u540D\u79F0\uFF0C\u53EF\u968F\u65F6\u4FEE\u6539").addText(
       (text) => text.setPlaceholder("Dashboard").setValue(this.plugin.settings.dashboardTitle).onChange(async (value) => {
         this.plugin.settings.dashboardTitle = value.trim() || "Dashboard";
         await this.plugin.saveSettings();
       })
     );
     this.addExampleHint(s1, "Dashboard");
-    const s2 = new import_obsidian33.Setting(containerEl).setName("\u6807\u7B7E\u9875\u63CF\u8FF0").setDesc("\u663E\u793A\u5728\u6807\u7B7E\u9875\u6807\u9898\u4E0B\u65B9\u7684\u63CF\u8FF0\u6587\u5B57").addText(
+    const s2 = new import_obsidian34.Setting(containerEl).setName("\u6807\u7B7E\u9875\u63CF\u8FF0").setDesc("\u663E\u793A\u5728\u6807\u7B7E\u9875\u6807\u9898\u4E0B\u65B9\u7684\u63CF\u8FF0\u6587\u5B57").addText(
       (text) => text.setPlaceholder("\u79B9\u601D\u5929\u4E0B\u6709\u6EBA\u8005\uFF0C\u7531\u5DF1\u6EBA\u4E4B\u4E5F").setValue(this.plugin.settings.dashboardDesc).onChange(async (value) => {
         this.plugin.settings.dashboardDesc = value.trim();
         await this.plugin.saveSettings();
       })
     );
     this.addExampleHint(s2, "\u79B9\u601D\u5929\u4E0B\u6709\u6EBA\u8005\uFF0C\u7531\u5DF1\u6EBA\u4E4B\u4E5F");
-    new import_obsidian33.Setting(containerEl).setName("\u542F\u52A8\u65F6\u81EA\u52A8\u6253\u5F00 Dashboard").setDesc("Obsidian \u542F\u52A8\u3001\u5E03\u5C40\u5C31\u7EEA\u540E\u81EA\u52A8\u6253\u5F00 Dashboard \u9762\u677F").addToggle(
+    new import_obsidian34.Setting(containerEl).setName("\u542F\u52A8\u65F6\u81EA\u52A8\u6253\u5F00 Dashboard").setDesc("Obsidian \u542F\u52A8\u3001\u5E03\u5C40\u5C31\u7EEA\u540E\u81EA\u52A8\u6253\u5F00 Dashboard \u9762\u677F").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.openOnStartup).onChange(async (value) => {
         this.plugin.settings.openOnStartup = value;
         await this.plugin.saveSettings();
@@ -6698,7 +7103,7 @@ var DashboardSettingTab = class extends import_obsidian33.PluginSettingTab {
       cls: "dashboard-field-hint"
     });
     for (const mid of MODULE_IDS) {
-      new import_obsidian33.Setting(containerEl).setName(MODULE_LABELS[mid]).addToggle(
+      new import_obsidian34.Setting(containerEl).setName(MODULE_LABELS[mid]).addToggle(
         (toggle) => {
           var _a;
           return toggle.setValue(((_a = this.plugin.settings.moduleVisibility) == null ? void 0 : _a[mid]) !== false).onChange(async (value) => {
