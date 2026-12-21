@@ -148,6 +148,7 @@ export class FolderSortComponent extends BaseComponent {
     suggest.onSelect((item) => {
       input.value = item;
       onChange(item);
+      suggest.close();
     });
     input.addEventListener("focus", () => suggest.open());
     input.addEventListener("click", () => suggest.open());

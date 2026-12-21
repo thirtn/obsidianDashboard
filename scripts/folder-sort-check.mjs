@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   findFolderSortRule,
   sortByFileName,
   sortByProperty,
 } from "../src/modules/folder-sort/rules.ts";
+
+const sortServiceSource = readFileSync(
+  new URL("../src/modules/folder-sort/FileExplorerSortService.ts", import.meta.url),
+  "utf8"
+);
+assert.match(sortServiceSource, /getSortedFolderItems/);
+assert.doesNotMatch(sortServiceSource, /MutationObserver|appendChild|insertBefore/);
+
+const mainSource = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
+assert.match(mainSource, /workspace\.on\("layout-change"[\s\S]{0,120}patchViews/);
 
 const rules = [
   { folder: "raw", property: "priority", direction: "desc" },

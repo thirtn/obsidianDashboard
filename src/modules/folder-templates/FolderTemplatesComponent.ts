@@ -185,14 +185,18 @@ export class FolderTemplatesComponent extends BaseComponent {
       () => kind === "folders" ? this.folderCache : this.templateCache,
       (force) => this.refreshPathCache(kind, force)
     );
+    let pickedSuggestion = false;
     suggest.onSelect((item) => {
+      pickedSuggestion = true;
       input.value = item;
       onChange(item);
+      suggest.close();
     });
     const openWithRefresh = () => {
+      pickedSuggestion = false;
       suggest.open();
       void this.refreshPathCache(kind).then((refreshed) => {
-        if (refreshed && input.isConnected && document.activeElement === input) {
+        if (!pickedSuggestion && refreshed && input.isConnected && document.activeElement === input) {
           suggest.open();
         }
       });

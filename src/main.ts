@@ -55,7 +55,9 @@ export default class LLMWikiDashboardPlugin extends Plugin {
         this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.workspace.on("layout-change", () => {
-        this.fileExplorerSortService.scheduleSort();
+        if (this.fileExplorerSortService.patchViews()) {
+          this.fileExplorerSortService.scheduleSort();
+        }
       }));
       if (this.settings.openOnStartup) this.activateView();
     });

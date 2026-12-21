@@ -5704,14 +5704,18 @@ var FolderTemplatesComponent = class extends BaseComponent {
       () => kind === "folders" ? this.folderCache : this.templateCache,
       (force) => this.refreshPathCache(kind, force)
     );
+    let pickedSuggestion = false;
     suggest.onSelect((item) => {
+      pickedSuggestion = true;
       input.value = item;
       onChange(item);
+      suggest.close();
     });
     const openWithRefresh = () => {
+      pickedSuggestion = false;
       suggest.open();
       void this.refreshPathCache(kind).then((refreshed) => {
-        if (refreshed && input.isConnected && document.activeElement === input) {
+        if (!pickedSuggestion && refreshed && input.isConnected && document.activeElement === input) {
           suggest.open();
         }
       });
@@ -5848,11 +5852,6 @@ function findFolderSortRule(folder, rules) {
     }
   }
   return best;
-}
-function sortByFileName(entries) {
-  return [...entries].sort(
-    (a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true, sensitivity: "base" })
-  );
 }
 function sortByProperty(entries, direction) {
   const kind = inferValueKind(entries.map((entry) => entry.value));
@@ -6047,6 +6046,7 @@ var FolderSortComponent = class extends BaseComponent {
     suggest.onSelect((item) => {
       input.value = item;
       onChange(item);
+      suggest.close();
     });
     input.addEventListener("focus", () => suggest.open());
     input.addEventListener("click", () => suggest.open());
@@ -6871,32 +6871,30 @@ var FileExplorerSortService = class {
   constructor(app, getSettings) {
     this.app = app;
     this.getSettings = getSettings;
-    this.observer = null;
     this.sortTimer = null;
+    this.patches = /* @__PURE__ */ new Map();
   }
   start() {
-    if (this.observer || !document.body)
-      return;
-    this.observer = new MutationObserver((mutations) => {
-      if (mutations.some((mutation) => this.touchesFileExplorer(mutation))) {
-        this.scheduleSort();
-      }
-    });
-    this.observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class", "data-path"]
-    });
+    this.patchViews();
     this.scheduleSort();
   }
   stop() {
-    var _a;
-    (_a = this.observer) == null ? void 0 : _a.disconnect();
-    this.observer = null;
     if (this.sortTimer)
       clearTimeout(this.sortTimer);
     this.sortTimer = null;
+    for (const [view, patch] of this.patches) {
+      if (view.getSortedFolderItems === patch.wrapper) {
+        view.getSortedFolderItems = patch.original;
+      }
+    }
+    this.patches.clear();
+  }
+  patchViews() {
+    let changed = false;
+    this.app.workspace.getLeavesOfType("file-explorer").forEach((leaf) => {
+      changed = this.patchView(leaf.view) || changed;
+    });
+    return changed;
   }
   scheduleSort() {
     if (this.sortTimer)
@@ -6906,71 +6904,56 @@ var FileExplorerSortService = class {
       this.sortFileExplorer();
     }, 60);
   }
-  touchesFileExplorer(mutation) {
-    const target = mutation.target instanceof Element ? mutation.target : null;
-    if (target == null ? void 0 : target.closest(".nav-files-container"))
-      return true;
-    return Array.from(mutation.addedNodes).some(
-      (node) => node instanceof Element && (node.matches(".nav-files-container") || !!node.querySelector(".nav-files-container"))
-    );
+  patchView(view) {
+    if (this.patches.has(view) || typeof view.getSortedFolderItems !== "function")
+      return false;
+    const original = view.getSortedFolderItems;
+    const wrapper = (folder) => {
+      var _a;
+      const items = original.call(view, folder);
+      const rule = findFolderSortRule(folder.path, (_a = this.getSettings().folderSortRules) != null ? _a : []);
+      if (!rule)
+        return items;
+      const entries = items.flatMap((item) => {
+        var _a2, _b;
+        if (!(item.file instanceof import_obsidian34.TFile))
+          return [];
+        return [{
+          path: item.file.path,
+          name: item.file.basename,
+          value: (_b = (_a2 = this.app.metadataCache.getFileCache(item.file)) == null ? void 0 : _a2.frontmatter) == null ? void 0 : _b[rule.property]
+        }];
+      });
+      if (entries.length < 2)
+        return items;
+      const sorted = sortByProperty(entries, rule.direction);
+      const filesByPath = new Map(
+        items.flatMap(
+          (item) => item.file instanceof import_obsidian34.TFile ? [[item.file.path, item]] : []
+        )
+      );
+      let fileIndex = 0;
+      return items.map((item) => {
+        var _a2;
+        if (!(item.file instanceof import_obsidian34.TFile))
+          return item;
+        const path = (_a2 = sorted[fileIndex++]) == null ? void 0 : _a2.path;
+        return path && filesByPath.get(path) || item;
+      });
+    };
+    this.patches.set(view, { original, wrapper });
+    view.getSortedFolderItems = wrapper;
+    return true;
   }
   sortFileExplorer() {
-    var _a;
-    const rules = (_a = this.getSettings().folderSortRules) != null ? _a : [];
-    document.querySelectorAll(".nav-files-container").forEach((container) => {
-      container.querySelectorAll(".nav-folder").forEach((folderEl) => {
-        var _a2, _b, _c;
-        const childrenEl = folderEl.querySelector(":scope > .nav-folder-children");
-        if (!childrenEl)
-          return;
-        const folderPath = folderEl.classList.contains("mod-root") ? "" : normalizeFolderPath(
-          (_b = (_a2 = folderEl.querySelector(":scope > .nav-folder-title")) == null ? void 0 : _a2.dataset.path) != null ? _b : ""
-        );
-        const rule = findFolderSortRule(folderPath, rules);
-        const children = Array.from(childrenEl.children);
-        const fileSlots = [];
-        const entries = children.flatMap((child, index) => {
-          var _a3, _b2, _c2, _d, _e;
-          if (!child.classList.contains("nav-file"))
-            return [];
-          const path = (_a3 = child.querySelector(".nav-file-title")) == null ? void 0 : _a3.dataset.path;
-          if (!path)
-            return [];
-          const file = this.app.vault.getAbstractFileByPath(path);
-          const isNote = file instanceof import_obsidian34.TFile;
-          fileSlots.push(index);
-          return [{
-            path,
-            name: isNote && file.extension === "md" ? file.basename : (_c2 = (_b2 = file == null ? void 0 : file.name) != null ? _b2 : path.split("/").pop()) != null ? _c2 : path,
-            value: isNote && rule ? (_e = (_d = this.app.metadataCache.getFileCache(file)) == null ? void 0 : _d.frontmatter) == null ? void 0 : _e[rule.property] : null
-          }];
-        });
-        if (entries.length < 2)
-          return;
-        const sorted = rule ? sortByProperty(entries, rule.direction) : sortByFileName(entries);
-        const desired = [...children];
-        const nodesByPath = new Map(
-          fileSlots.map((slot) => {
-            var _a3;
-            const node = children[slot];
-            const path = (_a3 = node.querySelector(".nav-file-title")) == null ? void 0 : _a3.dataset.path;
-            return [path != null ? path : "", node];
-          })
-        );
-        fileSlots.forEach((slot, index) => {
-          const entry = sorted[index];
-          const node = nodesByPath.get(entry.path);
-          if (node)
-            desired[slot] = node;
-        });
-        if (desired.every((node, index) => node === children[index]))
-          return;
-        const scrollEl = childrenEl.closest(".nav-files-container");
-        const scrollTop = (_c = scrollEl == null ? void 0 : scrollEl.scrollTop) != null ? _c : 0;
-        desired.forEach((node) => childrenEl.appendChild(node));
-        if (scrollEl)
-          scrollEl.scrollTop = scrollTop;
-      });
+    this.patchViews();
+    this.patches.forEach((_, view) => {
+      var _a;
+      if (typeof view.requestSort === "function") {
+        view.requestSort();
+      } else {
+        (_a = view.sort) == null ? void 0 : _a.call(view);
+      }
     });
   }
 };
@@ -7014,7 +6997,9 @@ var LLMWikiDashboardPlugin = class extends import_obsidian35.Plugin {
         this.fileExplorerSortService.scheduleSort();
       }));
       this.registerEvent(this.app.workspace.on("layout-change", () => {
-        this.fileExplorerSortService.scheduleSort();
+        if (this.fileExplorerSortService.patchViews()) {
+          this.fileExplorerSortService.scheduleSort();
+        }
       }));
       if (this.settings.openOnStartup)
         this.activateView();
